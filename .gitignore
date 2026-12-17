@@ -1,0 +1,22 @@
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+
+# Node / Vite
+node_modules/
+dist/
+*.local
+
+# 日志与运行时产物
+*.log
+logs/
+dump.rdb
+*.pid
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store

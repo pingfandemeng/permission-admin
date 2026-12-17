@@ -1,0 +1,185 @@
+package com.example.permission.modules.system.config.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.permission.common.constant.CacheKeys;
+import com.example.permission.common.constant.Constants;
+import com.example.permission.common.core.PageResult;
+import com.example.permission.common.exception.ServiceException;
+import com.example.permission.modules.system.config.dto.ConfigDTO;
+import com.example.permission.modules.system.config.dto.ConfigQuery;
+import com.example.permission.modules.system.config.entity.SysConfig;
+import com.example.permission.modules.system.config.mapper.ConfigMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.util.List;
+
+/**
+ * 参数配置业务：CRUD + Redis 缓存读写（缓存不可用时自动回退数据库）
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ConfigService {
+
+    private final ConfigMapper configMapper;
+    private final StringRedisTemplate stringRedisTemplate;
+
+    /** 兜底默认值：数据库与缓存都读不到时使用，保证业务不因配置丢失而崩溃 */
+    private static final String DEFAULT_LOG_RETENTION_DAYS = "90";
+    private static final String DEFAULT_LOGIN_MAX_FAIL = "5";
+    private static final String DEFAULT_LOGIN_LOCK_MINUTES = "10";
+    private static final String DEFAULT_RATE_LIMIT_LOGIN = "20";
+    private static final String DEFAULT_RATE_LIMIT_CAPTCHA = "60";
+
+    /**
+     * 读取参数值（先读缓存，缓存未命中再查库并回填）
+     */
+    public String getValue(String key, String defaultValue) {
+        try {
+            Object cached = stringRedisTemplate.opsForHash().get(CacheKeys.SYS_CONFIG, key);
+            if (cached != null) {
+                return cached.toString();
+            }
+        } catch (Exception e) {
+            log.warn("读取参数缓存失败: {}", e.getMessage());
+        }
+        SysConfig config = configMapper.selectOne(new LambdaQueryWrapper<SysConfig>().eq(SysConfig::getConfigKey, key).last("LIMIT 1"));
+        if (config == null || config.getConfigValue() == null) {
+            return defaultValue;
+        }
+        putCache(key, config.getConfigValue());
+        return config.getConfigValue();
+    }
+
+    public int getInt(String key, int defaultValue) {
+        String value = getValue(key, String.valueOf(defaultValue));
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Exception e) {
+            return defaultValue;
+        }
+    }
+
+    /** 日志保留天数（天，0 表示不自动清理） */
+    public int getLogRetentionDays() {
+        return getInt(Constants.CFG_LOG_RETENTION_DAYS, Integer.parseInt(DEFAULT_LOG_RETENTION_DAYS));
+    }
+
+    public int getLoginMaxFailCount() {
+        return Math.max(1, getInt(Constants.CFG_LOGIN_MAX_FAIL, Integer.parseInt(DEFAULT_LOGIN_MAX_FAIL)));
+    }
+
+    public int getLoginLockMinutes() {
+        return Math.max(1, getInt(Constants.CFG_LOGIN_LOCK_MINUTES, Integer.parseInt(DEFAULT_LOGIN_LOCK_MINUTES)));
+    }
+
+    public int getRateLimitLogin() {
+        return getInt(Constants.CFG_RATE_LIMIT_LOGIN, Integer.parseInt(DEFAULT_RATE_LIMIT_LOGIN));
+    }
+
+    public int getRateLimitCaptcha() {
+        return getInt(Constants.CFG_RATE_LIMIT_CAPTCHA, Integer.parseInt(DEFAULT_RATE_LIMIT_CAPTCHA));
+    }
+
+    // ---------------- 管理端 CRUD ----------------
+
+    public PageResult<SysConfig> page(ConfigQuery query) {
+        LambdaQueryWrapper<SysConfig> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(query.getConfigName())) {
+            wrapper.like(SysConfig::getConfigName, query.getConfigName().trim());
+        }
+        if (StringUtils.hasText(query.getConfigKey())) {
+            wrapper.like(SysConfig::getConfigKey, query.getConfigKey().trim());
+        }
+        wrapper.orderByAsc(SysConfig::getId);
+        Page<SysConfig> page = configMapper.selectPage(new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
+        return PageResult.of(page);
+    }
+
+    public SysConfig detail(Long id) {
+        SysConfig config = configMapper.selectById(id);
+        if (config == null) {
+            throw new ServiceException("参数不存在或已删除");
+        }
+        return config;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Long add(ConfigDTO dto) {
+        String key = dto.getConfigKey().trim();
+        Long count = configMapper.selectCount(new LambdaQueryWrapper<SysConfig>().eq(SysConfig::getConfigKey, key));
+        if (count != null && count > 0) {
+            throw new ServiceException("参数键名已存在: " + key);
+        }
+        SysConfig config = new SysConfig();
+        config.setConfigName(dto.getConfigName().trim());
+        config.setConfigKey(key);
+        config.setConfigValue(dto.getConfigValue().trim());
+        config.setConfigType(0);
+        config.setRemark(dto.getRemark() == null ? "" : dto.getRemark().trim());
+        configMapper.insert(config);
+        putCache(key, config.getConfigValue());
+        return config.getId();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void update(Long id, ConfigDTO dto) {
+        SysConfig config = detail(id);
+        String key = dto.getConfigKey().trim();
+        if (!key.equals(config.getConfigKey())) {
+            Long count = configMapper.selectCount(new LambdaQueryWrapper<SysConfig>()
+                    .eq(SysConfig::getConfigKey, key).ne(SysConfig::getId, id));
+            if (count != null && count > 0) {
+                throw new ServiceException("参数键名已存在: " + key);
+            }
+            evictCache(config.getConfigKey());
+        }
+        config.setConfigName(dto.getConfigName().trim());
+        config.setConfigKey(key);
+        config.setConfigValue(dto.getConfigValue().trim());
+        if (dto.getRemark() != null) {
+            config.setRemark(dto.getRemark().trim());
+        }
+        configMapper.updateById(config);
+        putCache(key, config.getConfigValue());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteByIds(List<Long> ids) {
+        for (Long id : ids) {
+            if (id == null) {
+                continue;
+            }
+            SysConfig config = detail(id);
+            if (Integer.valueOf(1).equals(config.getConfigType())) {
+                throw new ServiceException("内置参数「" + config.getConfigName() + "」不允许删除");
+            }
+            configMapper.deleteById(id);
+            evictCache(config.getConfigKey());
+        }
+    }
+
+    // ---------------- 缓存 ----------------
+
+    private void putCache(String key, String value) {
+        try {
+            stringRedisTemplate.opsForHash().put(CacheKeys.SYS_CONFIG, key, value);
+        } catch (Exception e) {
+            log.warn("写入参数缓存失败: {}", e.getMessage());
+        }
+    }
+
+    private void evictCache(String key) {
+        try {
+            stringRedisTemplate.opsForHash().delete(CacheKeys.SYS_CONFIG, key);
+        } catch (Exception e) {
+            log.warn("删除参数缓存失败: {}", e.getMessage());
+        }
+    }
+}
