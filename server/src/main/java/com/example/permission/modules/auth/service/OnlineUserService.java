@@ -30,6 +30,7 @@ public class OnlineUserService {
             vo.setUsername(s.getUsername());
             vo.setNickname(s.getNickname());
             vo.setLoginTime(s.getLoginTime());
+            vo.setLastActiveTime(s.getLastActiveTime());
             vo.setRemainSeconds(s.getRemainSeconds() == null ? 0 : s.getRemainSeconds());
             vo.setCurrent(false);
             result.add(vo);

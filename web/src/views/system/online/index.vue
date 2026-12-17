@@ -14,7 +14,12 @@
         </template>
       </el-table-column>
       <el-table-column prop="nickname" label="昵称" width="130" />
-      <el-table-column prop="loginTime" label="登录时间" width="170" />
+      <el-table-column label="登录时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.loginTime) }}</template>
+      </el-table-column>
+      <el-table-column label="最近活跃时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.lastActiveTime) }}</template>
+      </el-table-column>
       <el-table-column label="剩余有效期" width="130">
         <template #default="{ row }">{{ formatRemain(row.remainSeconds) }}</template>
       </el-table-column>
@@ -41,6 +46,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listOnlineUsers, forceLogout } from '@/api/online'
+import { formatDateTime } from '@/utils/date'
 
 const loading = ref(false)
 const rows = ref([])

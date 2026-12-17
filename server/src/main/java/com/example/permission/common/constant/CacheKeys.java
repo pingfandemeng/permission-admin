@@ -31,4 +31,7 @@ public interface CacheKeys {
 
     /** 在线会话总索引：online:all -> Set<jti>（用于强制下线指定会话） */
     String ONLINE_ALL = "online:all";
+
+    /** 会话最近活跃时间：online:active:{jti} -> 毫秒时间戳（请求节流更新） */
+    String ONLINE_ACTIVE = "online:active:";
 }

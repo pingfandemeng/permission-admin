@@ -51,6 +51,9 @@ public interface Constants {
     String CFG_RATE_LIMIT_CAPTCHA = "sys.rate.limit.captcha";
     String CFG_PASSWORD_MAX_LENGTH = "sys.password.maxLength";
 
+    /** 登录会话策略：1=单端登录（新登录踢掉旧会话），0=允许多端登录 */
+    String CFG_LOGIN_SINGLE_SESSION = "sys.login.singleSession";
+
     /** 公告类型：通知 / 公告 */
     int NOTICE_TYPE_NOTIFY = 1;
     int NOTICE_TYPE_NOTICE = 2;

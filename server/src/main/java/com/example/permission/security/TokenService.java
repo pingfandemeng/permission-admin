@@ -42,8 +42,41 @@ public class TokenService {
         // 在线列表的人性化字段（登录时间），按会话过期自动清理
         stringRedisTemplate.opsForValue().set(CacheKeys.ONLINE_META + jti,
                 LocalDateTime.now().format(TIME_FMT), expireSeconds, TimeUnit.SECONDS);
+        stringRedisTemplate.opsForValue().set(CacheKeys.ONLINE_ACTIVE + jti,
+                String.valueOf(System.currentTimeMillis()), expireSeconds, TimeUnit.SECONDS);
         stringRedisTemplate.opsForSet().add(CacheKeys.ONLINE_ALL, jti);
     }
+
+    /**
+     * 刷新会话活跃时间（每个请求调用，按 jti 节流：同一会话 60 秒内只写一次 Redis）
+     */
+    public void touchActive(String jti, long expireSeconds) {
+        if (jti == null || jti.isEmpty()) {
+            return;
+        }
+        try {
+            String key = CacheKeys.ONLINE_ACTIVE + jti;
+            String last = stringRedisTemplate.opsForValue().get(key);
+            long now = System.currentTimeMillis();
+            if (last != null) {
+                try {
+                    if (now - Long.parseLong(last) < ACTIVE_THROTTLE_MS) {
+                        return;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // 值异常时直接覆盖
+                }
+            }
+            stringRedisTemplate.opsForValue().set(key, String.valueOf(now),
+                    Math.max(expireSeconds, 1), TimeUnit.SECONDS);
+        } catch (Exception e) {
+            // 活跃时间属于展示信息，写失败不影响请求
+            org.slf4j.LoggerFactory.getLogger(TokenService.class).debug("刷新会话活跃时间失败: {}", e.getMessage());
+        }
+    }
+
+    /** 节流间隔：同一会话 60 秒内最多更新一次活跃时间 */
+    private static final long ACTIVE_THROTTLE_MS = 60_000L;
 
     /**
      * 按 jti 取会话：不存在或被撤销返回 null
@@ -66,6 +99,7 @@ public class TokenService {
         if (jti != null) {
             redisTemplate.delete(CacheKeys.LOGIN_TOKEN + jti);
             stringRedisTemplate.delete(CacheKeys.ONLINE_META + jti);
+            stringRedisTemplate.delete(CacheKeys.ONLINE_ACTIVE + jti);
             stringRedisTemplate.opsForSet().remove(CacheKeys.ONLINE_ALL, jti);
             if (userId != null) {
                 stringRedisTemplate.opsForSet().remove(CacheKeys.LOGIN_USER + userId, jti);
@@ -83,6 +117,7 @@ public class TokenService {
         Object obj = redisTemplate.opsForValue().get(CacheKeys.LOGIN_TOKEN + jti);
         redisTemplate.delete(CacheKeys.LOGIN_TOKEN + jti);
         stringRedisTemplate.delete(CacheKeys.ONLINE_META + jti);
+        stringRedisTemplate.delete(CacheKeys.ONLINE_ACTIVE + jti);
         stringRedisTemplate.opsForSet().remove(CacheKeys.ONLINE_ALL, jti);
         if (obj instanceof LoginUser) {
             Long userId = ((LoginUser) obj).getUserId();
@@ -105,6 +140,7 @@ public class TokenService {
         for (String jti : list) {
             redisTemplate.delete(CacheKeys.LOGIN_TOKEN + jti);
             stringRedisTemplate.delete(CacheKeys.ONLINE_META + jti);
+            stringRedisTemplate.delete(CacheKeys.ONLINE_ACTIVE + jti);
             stringRedisTemplate.opsForSet().remove(CacheKeys.ONLINE_ALL, jti);
             stringRedisTemplate.opsForValue().set(CacheKeys.LOGIN_REVOKED + jti, "1", 24, TimeUnit.HOURS);
         }
@@ -120,6 +156,22 @@ public class TokenService {
     /** 会话登录时间（命中元数据才返回） */
     public String onlineLoginTime(String jti) {
         return stringRedisTemplate.opsForValue().get(CacheKeys.ONLINE_META + jti);
+    }
+
+    /**
+     * 会话最近活跃时间：优先取 online:active；旧会话没有该键时回退为登录时间
+     */
+    public String onlineActiveTime(String jti, String fallbackLoginTime) {
+        try {
+            String v = stringRedisTemplate.opsForValue().get(CacheKeys.ONLINE_ACTIVE + jti);
+            if (v != null && !v.isEmpty()) {
+                return LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(Long.parseLong(v)),
+                        java.time.ZoneId.systemDefault()).format(TIME_FMT);
+            }
+        } catch (Exception e) {
+            // 时间格式异常或键已过期时回退
+        }
+        return fallbackLoginTime;
     }
 
     /**
@@ -155,6 +207,7 @@ public class TokenService {
                 }
                 s.setLoginTime(loginTime == null ? "" : loginTime);
                 s.setRemainSeconds(remainSeconds(jti));
+                s.setLastActiveTime(onlineActiveTime(jti, loginTime));
                 result.add(s);
             }
         } catch (Exception e) {
@@ -172,6 +225,7 @@ public class TokenService {
         private String username;
         private String nickname;
         private String loginTime;
+        private String lastActiveTime;
         private Long remainSeconds;
 
         public String getTokenId() { return tokenId; }
@@ -184,6 +238,8 @@ public class TokenService {
         public void setNickname(String nickname) { this.nickname = nickname; }
         public String getLoginTime() { return loginTime; }
         public void setLoginTime(String loginTime) { this.loginTime = loginTime; }
+        public String getLastActiveTime() { return lastActiveTime; }
+        public void setLastActiveTime(String lastActiveTime) { this.lastActiveTime = lastActiveTime; }
         public Long getRemainSeconds() { return remainSeconds; }
         public void setRemainSeconds(Long remainSeconds) { this.remainSeconds = remainSeconds; }
     }

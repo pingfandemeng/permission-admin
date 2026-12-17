@@ -46,7 +46,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="createBy" label="发布人" width="120" />
-      <el-table-column prop="createTime" label="创建时间" width="170" />
+      <el-table-column label="创建时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openView(row)">查看</el-button>
@@ -112,6 +114,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { formatDateTime } from '@/utils/date'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listNotices, getNotice, addNotice, updateNotice, deleteNotices } from '@/api/notice'
 
@@ -177,7 +180,7 @@ async function openView(row) {
     title: data.title,
     noticeType: data.noticeType,
     createBy: data.createBy || '-',
-    createTime: data.createTime || '-',
+    createTime: formatDateTime(data.createTime || ''),
     content: data.content
   })
 }

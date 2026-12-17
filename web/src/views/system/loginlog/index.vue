@@ -56,7 +56,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="msg" label="提示消息" min-width="180" />
-      <el-table-column prop="loginTime" label="登录时间" width="170" />
+      <el-table-column label="登录时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.loginTime) }}</template>
+      </el-table-column>
     </el-table>
 
     <el-pagination
@@ -76,6 +78,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { formatDateTime } from '@/utils/date'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listLoginLogs, deleteLoginLogs, cleanLoginLogs } from '@/api/log'
 

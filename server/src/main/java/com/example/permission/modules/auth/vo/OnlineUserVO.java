@@ -20,6 +20,9 @@ public class OnlineUserVO {
     /** 登录时间（yyyy-MM-dd HH:mm:ss） */
     private String loginTime;
 
+    /** 最近活跃时间（yyyy-MM-dd HH:mm:ss），每次请求节流刷新，无请求则等于登录时间 */
+    private String lastActiveTime;
+
     /** 会话剩余有效期（秒） */
     private Long remainSeconds;
 

@@ -36,6 +36,7 @@ public class ConfigService {
     private static final String DEFAULT_LOGIN_LOCK_MINUTES = "10";
     private static final String DEFAULT_RATE_LIMIT_LOGIN = "20";
     private static final String DEFAULT_RATE_LIMIT_CAPTCHA = "60";
+    private static final String DEFAULT_LOGIN_SINGLE_SESSION = "0";
 
     /**
      * 读取参数值（先读缓存，缓存未命中再查库并回填）
@@ -85,6 +86,13 @@ public class ConfigService {
 
     public int getRateLimitCaptcha() {
         return getInt(Constants.CFG_RATE_LIMIT_CAPTCHA, Integer.parseInt(DEFAULT_RATE_LIMIT_CAPTCHA));
+    }
+
+    /**
+     * 是否单端登录：1=只允许一个在线会话（新登录踢掉旧会话），0=允许多端在线
+     */
+    public boolean isSingleSession() {
+        return getInt(Constants.CFG_LOGIN_SINGLE_SESSION, Integer.parseInt(DEFAULT_LOGIN_SINGLE_SESSION)) == 1;
     }
 
     // ---------------- 管理端 CRUD ----------------

@@ -33,7 +33,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="remark" label="说明" min-width="220" show-overflow-tooltip />
-      <el-table-column prop="updateTime" label="更新时间" width="170" />
+      <el-table-column label="更新时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="150" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" v-permission="'system:config:edit'" @click="openEdit(row)">修改</el-button>
@@ -81,6 +83,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { formatDateTime } from '@/utils/date'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listConfigs, getConfig, addConfig, updateConfig, deleteConfigs } from '@/api/config'
 

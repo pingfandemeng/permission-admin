@@ -48,6 +48,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 continue;
             }
             loginUser.setToken(token);
+            // 刷新会话最近活跃时间（TokenService 内部按会话 60 秒节流，不会每个请求都写 Redis）
+            tokenService.touchActive(claims.getId(), claims.getExpiration() == null ? 0L
+                    : Math.max(0L, (claims.getExpiration().getTime() - System.currentTimeMillis()) / 1000L));
             // authorities 来自 Redis 会话中的权限集合
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());

@@ -64,7 +64,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="costTime" label="耗时(ms)" width="90" />
-      <el-table-column prop="operTime" label="操作时间" width="170" />
+      <el-table-column label="操作时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.operTime) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="80" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="showOperDetail(row)">详情</el-button>
@@ -110,6 +112,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { formatDateTime } from '@/utils/date'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listOperLogs, deleteOperLogs, cleanOperLogs } from '@/api/log'
 

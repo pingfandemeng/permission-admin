@@ -43,7 +43,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="remark" label="备注" min-width="150" />
-      <el-table-column prop="createTime" label="创建时间" width="170" />
+      <el-table-column label="创建时间" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="240" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" v-permission="'system:role:edit'" @click="openEdit(row)">修改</el-button>
@@ -137,6 +139,7 @@
 
 <script setup>
 import { nextTick, onMounted, reactive, ref } from 'vue'
+import { formatDateTime } from '@/utils/date'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listRoles,

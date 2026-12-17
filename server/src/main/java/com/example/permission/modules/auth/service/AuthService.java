@@ -119,6 +119,11 @@ public class AuthService {
         // 4. 组装登录用户（角色 + 权限集合）
         LoginUser loginUser = buildLoginUser(user);
 
+        // 4.5 单端登录策略：开启时先踢掉该用户的全部旧会话，再签发新会话
+        if (configService.isSingleSession()) {
+            tokenService.kickOutUser(user.getId());
+        }
+
         // 5. 签发 JWT + 写 Redis 会话
         JwtTokenProvider.TokenInfo tokenInfo = jwtTokenProvider.createToken(user.getId());
         loginUser.setLoginTime(System.currentTimeMillis() / 1000);
