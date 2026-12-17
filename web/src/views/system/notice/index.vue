@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="query" @submit.prevent>
       <el-form-item label="公告标题">
         <el-input v-model="query.title" placeholder="公告标题" clearable style="width: 180px" />
@@ -20,7 +21,9 @@
         <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
+    </el-card>
 
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="primary" v-permission="'system:notice:add'" @click="openAdd">新增公告</el-button>
     </div>
@@ -64,6 +67,8 @@
       @current-change="(p) => { query.pageNum = p; load() }"
       @size-change="(s) => { query.pageSize = s; query.pageNum = 1; load() }"
     />
+    </el-card>
+
 
     <!-- 新增/编辑 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '修改公告' : '新增公告'" width="620px">

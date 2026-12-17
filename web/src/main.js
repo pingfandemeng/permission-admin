@@ -9,6 +9,7 @@ import App from './App.vue'
 import router from './router'
 import { setupPermissionDirective } from './directive/permission'
 import './assets/main.css'
+import './styles/index.css'
 
 const app = createApp(App)
 app.use(createPinia())

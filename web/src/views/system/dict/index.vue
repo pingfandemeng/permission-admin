@@ -1,6 +1,6 @@
 <template>
-  <div class="page-card">
-    <el-tabs v-model="activeTab">
+  <div class="page-wrap">
+    <el-tabs v-model="activeTab" class="dict-tabs">
       <!-- 字典类型 -->
       <el-tab-pane label="字典类型" name="type">
         <el-form :inline="true" :model="typeQuery" @submit.prevent>
@@ -389,6 +389,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.dict-tabs {
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
+  padding: 8px 16px 16px;
+}
 .toolbar {
   margin-bottom: 12px;
   display: flex;

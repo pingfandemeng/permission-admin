@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="query" @submit.prevent>
       <el-form-item label="菜单名称">
         <el-input v-model="query.menuName" placeholder="请输入菜单名称" clearable style="width: 160px" />
@@ -15,7 +16,9 @@
         <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
+    </el-card>
 
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="primary" v-permission="'system:menu:add'" @click="openAdd(null)">新增菜单</el-button>
     </div>
@@ -56,6 +59,8 @@
         </template>
       </el-table-column>
     </el-table>
+    </el-card>
+
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '修改菜单' : '新增菜单'" width="560px">

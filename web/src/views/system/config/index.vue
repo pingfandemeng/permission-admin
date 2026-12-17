@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="query" @submit.prevent>
       <el-form-item label="参数名称">
         <el-input v-model="query.configName" placeholder="参数名称" clearable style="width: 160px" />
@@ -12,7 +13,9 @@
         <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
+    </el-card>
 
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="primary" v-permission="'system:config:add'" @click="openAdd">新增参数</el-button>
       <span class="tip">内置参数（标签「内置」）不允许删除，可修改键值；修改后立即生效（Redis 缓存同步）</span>
@@ -50,6 +53,8 @@
       @current-change="(p) => { query.pageNum = p; load() }"
       @size-change="(s) => { query.pageSize = s; query.pageNum = 1; load() }"
     />
+    </el-card>
+
 
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '修改参数' : '新增参数'" width="500px">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">

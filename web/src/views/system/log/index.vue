@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="operQuery" @submit.prevent>
       <el-form-item label="模块">
         <el-input v-model="operQuery.title" placeholder="模块标题" clearable style="width: 140px" />
@@ -33,7 +34,9 @@
         <el-button @click="resetOper">重置</el-button>
       </el-form-item>
     </el-form>
+    </el-card>
 
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="danger" :disabled="!operSelection.length" v-permission="'system:log:remove'" @click="onDeleteOper">
         删除选中
@@ -80,6 +83,8 @@
       @current-change="(p) => { operQuery.pageNum = p; loadOper() }"
       @size-change="(s) => { operQuery.pageSize = s; operQuery.pageNum = 1; loadOper() }"
     />
+    </el-card>
+
 
     <!-- 操作日志详情 -->
     <el-dialog v-model="detail.visible" title="操作日志详情" width="640px">

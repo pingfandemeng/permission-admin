@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="query" @submit.prevent>
       <el-form-item label="账号">
         <el-input v-model="query.username" placeholder="登录账号" clearable style="width: 150px" />
@@ -28,7 +29,9 @@
         <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
+    </el-card>
 
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="danger" :disabled="!selection.length" v-permission="'system:loginlog:remove'" @click="onDelete">
         删除选中
@@ -67,6 +70,7 @@
       @current-change="(p) => { query.pageNum = p; load() }"
       @size-change="(s) => { query.pageSize = s; query.pageNum = 1; load() }"
     />
+    </el-card>
   </div>
 </template>
 

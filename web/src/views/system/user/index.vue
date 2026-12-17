@@ -1,7 +1,8 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
     <!-- 搜索栏 -->
-    <el-form :inline="true" :model="query" @submit.prevent>
+    <el-card class="layout-query" shadow="never">
+      <el-form :inline="true" :model="query" @submit.prevent label-width="60px">
       <el-form-item label="用户名">
         <el-input v-model="query.username" placeholder="请输入用户名" clearable style="width: 160px" />
       </el-form-item>
@@ -18,22 +19,24 @@
         <el-button type="primary" v-permission="'system:user:list'" @click="loadList">查询</el-button>
         <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
-    </el-form>
+      </el-form>
+    </el-card>
 
-    <div class="toolbar">
-      <el-button type="primary" v-permission="'system:user:add'" @click="openAdd">新增用户</el-button>
-      <el-button
-        type="danger"
-        :disabled="!selection.length"
-        v-permission="'system:user:remove'"
-        @click="onBatchDelete"
-      >
-        批量删除
-      </el-button>
-    </div>
+    <el-card shadow="never">
+      <div class="toolbar">
+        <el-button type="primary" v-permission="'system:user:add'" @click="openAdd">新增用户</el-button>
+        <el-button
+          type="danger"
+          :disabled="!selection.length"
+          v-permission="'system:user:remove'"
+          @click="onBatchDelete"
+        >
+          批量删除
+        </el-button>
+      </div>
 
-    <!-- 表格 -->
-    <el-table :data="rows" border v-loading="loading" @selection-change="(s) => (selection = s)">
+      <!-- 表格 -->
+      <el-table :data="rows" border v-loading="loading" class="layout-table" @selection-change="(s) => (selection = s)">
       <el-table-column type="selection" width="50" />
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="username" label="用户名" width="130" />
@@ -86,6 +89,7 @@
       @current-change="(p) => { query.pageNum = p; loadList() }"
       @size-change="(s) => { query.pageSize = s; query.pageNum = 1; loadList() }"
     />
+    </el-card>
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '修改用户' : '新增用户'" width="540px">

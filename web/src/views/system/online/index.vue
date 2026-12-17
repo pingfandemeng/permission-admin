@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="primary" :loading="loading" @click="load">刷新</el-button>
       <span class="tip">在线会话存储在 Redis，用户退出登录/被踢下线/Token 过期后自动消失</span>
@@ -32,6 +33,7 @@
         </template>
       </el-table-column>
     </el-table>
+    </el-card>
   </div>
 </template>
 

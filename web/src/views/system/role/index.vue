@@ -1,5 +1,6 @@
 <template>
-  <div class="page-card">
+  <div class="page-wrap">
+    <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="query" @submit.prevent>
       <el-form-item label="角色名称">
         <el-input v-model="query.roleName" placeholder="请输入角色名称" clearable style="width: 160px" />
@@ -18,7 +19,9 @@
         <el-button @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
+    </el-card>
 
+    <el-card shadow="never">
     <div class="toolbar">
       <el-button type="primary" v-permission="'system:role:add'" @click="openAdd">新增角色</el-button>
       <el-button type="danger" :disabled="!selection.length" v-permission="'system:role:remove'" @click="onBatchDelete">
@@ -69,6 +72,8 @@
       @current-change="(p) => { query.pageNum = p; loadList() }"
       @size-change="(s) => { query.pageSize = s; query.pageNum = 1; loadList() }"
     />
+    </el-card>
+
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog v-model="dialog.visible" :title="dialog.isEdit ? '修改角色' : '新增角色'" width="500px">

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/store/user'
+import { useTabsStore } from '@/store/tabs'
 import { getMe } from '@/api/auth'
 import Layout from '@/layout/index.vue'
 
@@ -32,6 +33,19 @@ export const staticRoutes = [
     ]
   },
   {
+    path: '/redirect',
+    component: Layout,
+    meta: { title: '刷新', hidden: true },
+    children: [
+      {
+        path: '/redirect/:path(.*)',
+        name: 'RedirectPage',
+        component: () => import('./redirect.js'),
+        meta: { title: '刷新', hidden: true }
+      }
+    ]
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
     component: () => import('@/views/error/404.vue'),
@@ -59,6 +73,11 @@ function resolveComponent(component) {
 /**
  * 把后端返回的菜单树（M/C）转成路由对象并 addRoute
  */
+function routeNameOf(path) {
+  const r = router.getRoutes().find((x) => x.path === path)
+  return r?.name
+}
+
 export function generateRoutes(menus) {
   const routes = []
   menus.forEach((menu) => {
@@ -152,6 +171,18 @@ router.beforeEach(async (to, from, next) => {
   // 已登录时访问登录页 → 回首页
   if (to.path === '/login') {
     return next({ path: '/dashboard' })
+  }
+  // 访问 /redirect/xxx → 清掉 keep-alive 缓存后回到 /xxx 重新创建组件
+  if (to.path.startsWith('/redirect')) {
+    const target = to.path.replace(/^\/redirect/, '') || '/dashboard'
+    const tabsStore = useTabsStore()
+    const hit = tabsStore.visitedViews.find((v) => v.path === target)
+    const name = hit?.name || routeNameOf(target)
+    if (name) tabsStore.removeCachedView(name)
+    setTimeout(() => {
+      if (name && tabsStore.visitedViews.some((v) => v.path === target)) tabsStore.addCachedView({ name })
+    }, 0)
+    return next({ path: target, query: to.query })
   }
   next()
 })
