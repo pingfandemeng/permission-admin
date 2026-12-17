@@ -42,7 +42,7 @@
         删除选中
       </el-button>
       <el-button type="danger" plain v-permission="'system:log:remove'" @click="onCleanOper">清空日志</el-button>
-      <span class="tip">登录日志已独立至「监控管理 → 登录日志」页面</span>
+      <span class="tip">登录日志已独立至「系统管理 → 登录日志」页面</span>
     </div>
 
     <el-table :data="operRows" border v-loading="operLoading" @selection-change="(s) => (operSelection = s)">
