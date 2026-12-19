@@ -17,6 +17,9 @@ public class CaptchaConfig {
     @Value("${captcha.enabled:true}")
     private boolean enabled;
 
+    @Value("${captcha.expire-seconds:120}")
+    private long expireSeconds;
+
     @Bean
     public DefaultKaptcha defaultKaptcha() {
         DefaultKaptcha kaptcha = new DefaultKaptcha();
@@ -40,5 +43,9 @@ public class CaptchaConfig {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    public long getExpireSeconds() {
+        return expireSeconds;
     }
 }

@@ -72,6 +72,7 @@ public class RoleService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long add(RoleAddDTO dto) {
+        checkStatus(dto.getStatus());
         String roleKey = dto.getRoleKey().trim();
         Long count = roleMapper.selectCount(new LambdaQueryWrapper<SysRole>().eq(SysRole::getRoleKey, roleKey));
         if (count != null && count > 0) {
@@ -90,6 +91,7 @@ public class RoleService {
     @Transactional(rollbackFor = Exception.class)
     public void update(Long id, RoleUpdateDTO dto) {
         SysRole role = requireRole(id);
+        checkStatus(dto.getStatus());
         String roleKey = dto.getRoleKey().trim();
         if (Constants.ROLE_ADMIN.equals(role.getRoleKey())) {
             if (!Constants.ROLE_ADMIN.equals(roleKey)) {
@@ -182,6 +184,12 @@ public class RoleService {
             for (Long uid : userIds) {
                 tokenService.kickOutUser(uid);
             }
+        }
+    }
+
+    private void checkStatus(Integer status) {
+        if (status != null && !Constants.STATUS_NORMAL.equals(status) && !Constants.STATUS_DISABLED.equals(status)) {
+            throw new ServiceException("状态值非法");
         }
     }
 

@@ -56,10 +56,25 @@ function resolveComponent(component) {
   return () => import('@/views/error/404.vue')
 }
 
+// 记录动态路由的移除函数，切换账号/重新登录时清理，避免残留上一个用户的菜单路由
+const dynamicRouteRemovers = []
+
+export function resetDynamicRoutes() {
+  while (dynamicRouteRemovers.length) {
+    const remove = dynamicRouteRemovers.pop()
+    try {
+      remove()
+    } catch {
+      // 忽略重复清理
+    }
+  }
+}
+
 /**
  * 把后端返回的菜单树（M/C）转成路由对象并 addRoute
  */
 export function generateRoutes(menus) {
+  resetDynamicRoutes()
   const routes = []
   menus.forEach((menu) => {
     if (menu.menuType === 'M') {
@@ -67,11 +82,16 @@ export function generateRoutes(menus) {
         .filter((c) => c.menuType === 'C')
         .map((c) => buildMenuRoute(c))
       if (children.length) {
+        const basePath = normalizePath(menu.path)
+        const firstChildPath = children[0].path || ''
+        const redirect = firstChildPath.startsWith('/')
+          ? firstChildPath
+          : `${basePath}/${relativePath(firstChildPath)}`.replace(/\/+/g, '/')
         routes.push({
-          path: normalizePath(menu.path),
+          path: basePath,
           name: `Dir_${menu.id}`,
           component: Layout,
-          redirect: children[0].path.startsWith('/') ? children[0].path : undefined,
+          redirect,
           children: children.map((c) => ({ ...c, path: relativePath(c.path) })),
           meta: { title: menu.menuName, icon: menu.icon }
         })
@@ -86,19 +106,8 @@ export function generateRoutes(menus) {
       })
     }
   })
-  routes.forEach((route) => router.addRoute(route))
-  // 每个动态路由都加一个兜底重定向，刷新后能访问
   routes.forEach((route) => {
-    const first = route.children?.find((c) => !c.meta?.hidden)
-    if (route.redirect === undefined && first) {
-      const base = route.path === '/' ? '' : route.path
-      router.addRoute({
-        path: base + '/' + first.path,
-        name: `Redirect_${route.name}`,
-        redirect: base + '/' + first.path,
-        component: Layout
-      })
-    }
+    dynamicRouteRemovers.push(router.addRoute(route))
   })
   return routes
 }
@@ -140,6 +149,8 @@ router.beforeEach(async (to, from, next) => {
     try {
       const me = await getMe()
       userStore.setSession(me)
+      // 刷新后恢复强制改密状态，否则可通过刷新绕过首次改密
+      userStore.setNeedChangePwd(!!me.needChangePwd, '')
       generateRoutes(me.menus || [])
       // 注册完成后重新解析当前地址（此时 to 可能还是兜底 404，重导航后命中真实路由）
       return next({ path: to.path, query: to.query, hash: to.hash, replace: true })
@@ -149,8 +160,13 @@ router.beforeEach(async (to, from, next) => {
       return next({ path: '/login', query: { redirect: to.fullPath } })
     }
   }
-  // 已登录时访问登录页 → 回首页
+  // 强制改密：未改密前只能停留在登录页（展示不可关闭的改密弹窗）
+  if (userStore.needChangePwd && to.path !== '/login') {
+    return next({ path: '/login' })
+  }
+  // 已登录时访问登录页 → 回首页（强制改密时需留在登录页）
   if (to.path === '/login') {
+    if (userStore.needChangePwd) return next()
     return next({ path: '/dashboard' })
   }
   next()

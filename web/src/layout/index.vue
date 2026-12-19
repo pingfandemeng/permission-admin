@@ -113,6 +113,7 @@ import { ElMessageBox, ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
 import { logout } from '@/api/auth'
 import { myNotices, unreadNoticeCount, markNoticeRead, markAllNoticesRead } from '@/api/notice'
+import { resetDynamicRoutes } from '@/router'
 
 const route = useRoute()
 const router = useRouter()
@@ -192,6 +193,7 @@ async function onCommand(command) {
       // 即使后端登出失败也清理本地
     }
     userStore.clearSession()
+    resetDynamicRoutes()
     ElMessage.success('已退出登录')
     router.push('/login')
   }

@@ -17,6 +17,7 @@ import com.example.permission.modules.system.user.dto.UserUpdateDTO;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.system.user.vo.UserVO;
+import com.example.permission.security.LoginUser;
 import com.example.permission.security.SecurityUtils;
 import com.example.permission.security.TokenService;
 import com.example.permission.modules.system.config.service.ConfigService;
@@ -33,8 +34,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -138,12 +143,14 @@ public class UserService {
         }
         userMapper.updateById(user);
 
-        if (dto.getRoleIds() != null) {
-            if (Constants.SUPER_ADMIN_ID.equals(id)) {
-                throw new ServiceException("内置超级管理员的角色不允许修改");
+        if (dto.getRoleIds() != null && !Constants.SUPER_ADMIN_ID.equals(id)) {
+            List<Long> newRoleIds = dto.getRoleIds().stream()
+                    .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+            Set<Long> currentRoleIds = new HashSet<>(roleMapper.selectRoleIdsByUserId(id));
+            if (!currentRoleIds.equals(new HashSet<>(newRoleIds))) {
+                saveRoles(id, dto.getRoleIds());
+                tokenService.kickOutUser(id);
             }
-            saveRoles(id, dto.getRoleIds());
-            tokenService.kickOutUser(id);
         }
     }
 
@@ -213,7 +220,7 @@ public class UserService {
         }
         userMapper.updateById(user);
         // 重置密码同时解除登录失败锁定
-        stringRedisTemplate.delete(CacheKeys.LOGIN_FAIL + exist.getUsername());
+        stringRedisTemplate.delete(CacheKeys.LOGIN_FAIL + exist.getUsername().toLowerCase(Locale.ROOT));
         tokenService.kickOutUser(id);
     }
 
@@ -223,7 +230,7 @@ public class UserService {
     @Transactional(rollbackFor = Exception.class)
     public void unlock(Long id) {
         SysUser user = requireUser(id);
-        stringRedisTemplate.delete(CacheKeys.LOGIN_FAIL + user.getUsername());
+        stringRedisTemplate.delete(CacheKeys.LOGIN_FAIL + user.getUsername().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -239,7 +246,8 @@ public class UserService {
         try {
             List<Object> pipe = stringRedisTemplate.executePipelined((RedisCallback<Object>) connection -> {
                 for (UserVO vo : rows) {
-                    byte[] key = (CacheKeys.LOGIN_FAIL + vo.getUsername()).getBytes(StandardCharsets.UTF_8);
+                    byte[] key = (CacheKeys.LOGIN_FAIL + vo.getUsername().toLowerCase(Locale.ROOT))
+                            .getBytes(StandardCharsets.UTF_8);
                     connection.get(key);
                     connection.ttl(key);
                 }
@@ -305,11 +313,28 @@ public class UserService {
             if (hasDisabled) {
                 throw new ServiceException("不能分配已停用的角色");
             }
+            // 防止普通管理员通过分配角色把自己的权限提升为超级管理员
+            boolean hasSuperAdminRole = roles.stream()
+                    .anyMatch(r -> Constants.ROLE_ADMIN.equals(r.getRoleKey()));
+            if (hasSuperAdminRole && !isCurrentUserSuperAdmin()) {
+                throw new ServiceException("无权分配超级管理员角色");
+            }
         }
         roleMapper.deleteUserRoles(userId);
         if (!distinct.isEmpty()) {
             roleMapper.insertUserRoles(userId, distinct);
         }
+    }
+
+    private boolean isCurrentUserSuperAdmin() {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        if (loginUser == null) {
+            return false;
+        }
+        if (Constants.SUPER_ADMIN_ID.equals(loginUser.getUserId())) {
+            return true;
+        }
+        return loginUser.getRoles() != null && loginUser.getRoles().contains(Constants.ROLE_ADMIN);
     }
 
     private SysUser requireUser(Long id) {

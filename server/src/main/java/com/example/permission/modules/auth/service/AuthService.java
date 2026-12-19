@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 登录认证业务
@@ -91,9 +92,18 @@ public class AuthService {
         captchaService.validate(body.getUuid(), body.getCode());
 
         // 2. 登录失败次数限制，防止暴力破解
-        String failKey = CacheKeys.LOGIN_FAIL + username;
+        // 失败计数键统一用小写用户名：数据库用户名排序规则大小写不敏感，避免改大小写绕过锁定
+        String failKey = CacheKeys.LOGIN_FAIL + username.toLowerCase(Locale.ROOT);
         String failStr = stringRedisTemplate.opsForValue().get(failKey);
-        if (failStr != null && Integer.parseInt(failStr) >= maxFailCount()) {
+        long failCount = 0;
+        try {
+            if (failStr != null) {
+                failCount = Long.parseLong(failStr);
+            }
+        } catch (NumberFormatException ignored) {
+            // 计数异常按 0 处理，登录成功后会被清理
+        }
+        if (failCount >= maxFailCount()) {
             long ttl = stringRedisTemplate.getExpire(failKey);
             String tip = "账号已被临时锁定，请 " + Math.max(ttl, 1) + " 秒后重试";
             clientInfoHelper.saveLoginLog(username, ip, ua, 1, tip);
@@ -167,6 +177,7 @@ public class AuthService {
         loginUser.setNickname(user.getNickname());
         loginUser.setPassword(user.getPassword());
         loginUser.setStatus(user.getStatus());
+        loginUser.setNeedChangePwd(needChangePwd(user));
 
         List<String> roles = menuMapper.selectRoleKeysByUserId(user.getId());
         if (roles == null) {
