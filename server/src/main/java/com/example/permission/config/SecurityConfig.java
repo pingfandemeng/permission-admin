@@ -73,10 +73,11 @@ public class SecurityConfig {
                                                    CryptoSessionService cryptoSessionService,
                                                    Sm2CryptoService sm2CryptoService,
                                                    Sm4CryptoService sm4CryptoService,
-                                                   ObjectMapper objectMapper) throws Exception {
+                                                   ObjectMapper objectMapper,
+                                                   com.example.permission.security.TokenService tokenService) throws Exception {
         // 手动 new，不加 @Component/@Bean，避免被 Spring Boot 自动注册为 Servlet Filter 导致重复执行
         CryptoFilter cryptoFilter = new CryptoFilter(cryptoProperties, cryptoSessionService,
-                sm2CryptoService, sm4CryptoService, objectMapper);
+                sm2CryptoService, sm4CryptoService, objectMapper, tokenService);
         http
                 .csrf().disable()
                 .httpBasic().disable()

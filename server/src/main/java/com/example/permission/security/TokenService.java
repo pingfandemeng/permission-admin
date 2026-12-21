@@ -23,8 +23,16 @@ public class TokenService {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final StringRedisTemplate stringRedisTemplate;
+    private final JwtTokenProvider jwtTokenProvider;
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /**
+     * 判断 token 是否为本系统签发且仍在有效期内的 JWT（验签 + 未过期）
+     */
+    public boolean isValidToken(String token) {
+        return token != null && !token.isEmpty() && jwtTokenProvider.parse(token) != null;
+    }
 
     /**
      * 登录成功后写入会话

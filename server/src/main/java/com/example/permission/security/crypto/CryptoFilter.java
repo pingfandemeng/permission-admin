@@ -1,6 +1,7 @@
 package com.example.permission.security.crypto;
 
 import com.example.permission.common.core.R;
+import com.example.permission.security.TokenService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -46,15 +47,18 @@ public class CryptoFilter extends OncePerRequestFilter {
     private final Sm2CryptoService sm2;
     private final Sm4CryptoService sm4;
     private final ObjectMapper objectMapper;
+    private final TokenService tokenService;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
     public CryptoFilter(CryptoProperties props, CryptoSessionService sessionService,
-                        Sm2CryptoService sm2, Sm4CryptoService sm4, ObjectMapper objectMapper) {
+                        Sm2CryptoService sm2, Sm4CryptoService sm4, ObjectMapper objectMapper,
+                        TokenService tokenService) {
         this.props = props;
         this.sessionService = sessionService;
         this.sm2 = sm2;
         this.sm4 = sm4;
         this.objectMapper = objectMapper;
+        this.tokenService = tokenService;
     }
 
     /** ERROR dispatch 一律跳过：/error 明文处理 */
@@ -129,9 +133,12 @@ public class CryptoFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 强制加密 Token 时，拒绝明文 Token 头（防旧客户端降级）；仅检查显式头，不误伤残留 Cookie
+        // 强制加密 Token 时，拒绝明文 Token 头（防旧客户端降级）；仅检查显式头，不误伤残留 Cookie。
+        // 注意：只看"本系统签发且仍在有效期内的 JWT"（形如 header.payload.signature，可被本服务验签）。
+        // 公网发布网关会为分享链路注入平台站点令牌 `Authorization: Bearer sit_xxx`（非本系统 JWT），
+        // 不能一见 Authorization 头就抛 5009；非本系统 Token 一律忽略，继续按加密协议处理。
         if (props.isEnforce() && props.isEncryptToken() && !props.isAllowPlaintextToken()) {
-            if (request.getHeader("Authorization") != null || request.getHeader("X-Token") != null) {
+            if (isOurToken(request.getHeader("Authorization")) || isOurToken(request.getHeader("X-Token"))) {
                 writePlainError(request, response, CryptoErrorCode.TOKEN_REQUIRED, 400, sessionId);
                 return;
             }
@@ -453,6 +460,25 @@ public class CryptoFilter extends OncePerRequestFilter {
 
     private static String shortId(String sessionId) {
         return sessionId.length() > 8 ? sessionId.substring(0, 8) : sessionId;
+    }
+
+    /**
+     * 判断明文 Token 头里是否是"本系统签发的有效 JWT"（Authorization: Bearer <jwt> / X-Token: <jwt>）。
+     * <p>仅当客户端 / 旧版本客户端真的拿出我们签的 JWT 走明文头时才判定 5009；
+     * 网关注入的第三方令牌（如 `Bearer sit_xxx`）或任意无关字符串不触发误伤。</p>
+     */
+    private boolean isOurToken(String header) {
+        if (header == null || header.isEmpty()) {
+            return false;
+        }
+        String value = header.trim();
+        if (value.length() > 7 && value.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            value = value.substring(7).trim();
+        }
+        if (value.isEmpty()) {
+            return false;
+        }
+        return tokenService != null && tokenService.isValidToken(value);
     }
 
     private static boolean isBlank(String s) {

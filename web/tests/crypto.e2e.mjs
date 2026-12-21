@@ -208,7 +208,18 @@ async function main() {
   const plainTokenReq = await buildCryptoRequest('GET', '/system/users?pageNum=1&pageSize=1', { s: session, tamper: undefined })
   plainTokenReq.headers['Authorization'] = 'Bearer ' + token
   const plainTokenRes = await http('GET', '/system/users?pageNum=1&pageSize=1', plainTokenReq)
-  ok(plainTokenRes.status === 400 && plainTokenRes.json?.code === 5009, 'enforce+encrypt-token 下明文 Token 头 -> 5009 TOKEN_REQUIRED')
+  ok(plainTokenRes.status === 400 && plainTokenRes.json?.code === 5009, 'enforce+encrypt-token 下明文（本系统 JWT）Token 头 -> 5009 TOKEN_REQUIRED')
+
+  // 平台发布网关注入的站点令牌（非本系统 JWT）不得触发 5009，应忽略后继续走加密协议
+  const gatewayTokenReq = await buildCryptoRequest('GET', '/system/users?pageNum=1&pageSize=1', { token })
+  gatewayTokenReq.headers['Authorization'] = 'Bearer sit_ZYWmFbivUz_lo8vXGS9T3XesfqlqZfmhlLlAMCV1cMI'
+  const gatewayTokenRes = await http('GET', '/system/users?pageNum=1&pageSize=1', gatewayTokenReq)
+  let gatewayOk = false
+  try {
+    const gb = decryptResponse(gatewayTokenRes)
+    gatewayOk = gb.code === 200 && gb.data?.total > 0
+  } catch (e) { /* 解密失败则视为不通过 */ }
+  ok(gatewayOk, '网关注入的非本系统 Authorization(Bearer sit_...) 被忽略，加密请求仍成功')
 
   const replayReq = await buildCryptoRequest('GET', '/system/users?pageNum=1&pageSize=1', { token })
   await http('GET', '/system/users?pageNum=1&pageSize=1', replayReq)
