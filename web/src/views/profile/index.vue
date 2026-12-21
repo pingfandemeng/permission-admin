@@ -48,6 +48,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getProfile, updateProfile, updatePassword } from '@/api/profile'
 import { useUserStore } from '@/store/user'
+import { resetDynamicRoutes } from '@/router'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -119,6 +120,7 @@ async function savePwd() {
     await updatePassword({ oldPassword: pwd.oldPassword, newPassword: pwd.newPassword })
     ElMessage.success('密码修改成功，请重新登录')
     userStore.clearSession()
+    resetDynamicRoutes()
     router.replace('/login')
   } finally {
     saving.value = false

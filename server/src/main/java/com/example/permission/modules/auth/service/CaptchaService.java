@@ -6,6 +6,7 @@ import com.example.permission.modules.auth.vo.CaptchaVO;
 import com.google.code.kaptcha.impl.DefaultKaptcha;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -13,6 +14,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -27,6 +29,12 @@ public class CaptchaService {
     private final StringRedisTemplate stringRedisTemplate;
     private final CaptchaConfig captchaConfig;
 
+    /** 原子读取并删除验证码，避免并发请求重复使用同一个验证码 */
+    private static final DefaultRedisScript<String> GET_AND_DELETE = new DefaultRedisScript<>(
+            "local v = redis.call('get', KEYS[1])\n"
+                    + "if v then redis.call('del', KEYS[1]) end\n"
+                    + "return v", String.class);
+
     public CaptchaVO generate() {
         CaptchaVO vo = new CaptchaVO();
         vo.setEnabled(captchaConfig.isEnabled());
@@ -37,7 +45,7 @@ public class CaptchaService {
         String text = defaultKaptcha.createText();
         BufferedImage image = defaultKaptcha.createImage(text);
         stringRedisTemplate.opsForValue().set(CacheKeys.CAPTCHA + uuid, text,
-                captchaConfig.isEnabled() ? 120 : 60, TimeUnit.SECONDS);
+                captchaConfig.getExpireSeconds() > 0 ? captchaConfig.getExpireSeconds() : 120L, TimeUnit.SECONDS);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             ImageIO.write(image, "jpg", out);
             vo.setUuid(uuid);
@@ -59,8 +67,7 @@ public class CaptchaService {
             throw new com.example.permission.common.exception.ServiceException(1003, "请输入验证码");
         }
         String key = CacheKeys.CAPTCHA + uuid;
-        String expected = stringRedisTemplate.opsForValue().get(key);
-        stringRedisTemplate.delete(key);
+        String expected = stringRedisTemplate.execute(GET_AND_DELETE, Collections.singletonList(key));
         if (expected == null) {
             throw new com.example.permission.common.exception.ServiceException(1003, "验证码已过期，请刷新重试");
         }

@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/store/user'
-import router from '@/router'
+import router, { resetDynamicRoutes } from '@/router'
 import {
   ensureSession,
   invalidateSession,
@@ -238,6 +238,7 @@ function decryptEnvelope(response) {
 function handleUnauthorized() {
   const userStore = useUserStore()
   userStore.clearSession()
+  resetDynamicRoutes()
   if (router.currentRoute.value.path !== '/login') {
     router.push({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
   }

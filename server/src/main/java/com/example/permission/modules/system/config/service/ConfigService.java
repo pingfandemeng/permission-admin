@@ -75,11 +75,13 @@ public class ConfigService {
     }
 
     public int getLoginMaxFailCount() {
-        return Math.max(1, getInt(Constants.CFG_LOGIN_MAX_FAIL, Integer.parseInt(DEFAULT_LOGIN_MAX_FAIL)));
+        int value = getInt(Constants.CFG_LOGIN_MAX_FAIL, Integer.parseInt(DEFAULT_LOGIN_MAX_FAIL));
+        return value <= 0 ? Integer.parseInt(DEFAULT_LOGIN_MAX_FAIL) : value;
     }
 
     public int getLoginLockMinutes() {
-        return Math.max(1, getInt(Constants.CFG_LOGIN_LOCK_MINUTES, Integer.parseInt(DEFAULT_LOGIN_LOCK_MINUTES)));
+        int value = getInt(Constants.CFG_LOGIN_LOCK_MINUTES, Integer.parseInt(DEFAULT_LOGIN_LOCK_MINUTES));
+        return value <= 0 ? Integer.parseInt(DEFAULT_LOGIN_LOCK_MINUTES) : value;
     }
 
     public int getRateLimitLogin() {

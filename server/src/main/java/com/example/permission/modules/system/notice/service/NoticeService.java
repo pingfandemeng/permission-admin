@@ -56,6 +56,7 @@ public class NoticeService {
     @Transactional(rollbackFor = Exception.class)
     public Long add(NoticeDTO dto) {
         checkType(dto.getNoticeType());
+        checkStatus(dto.getStatus());
         SysNotice notice = new SysNotice();
         notice.setTitle(dto.getTitle().trim());
         notice.setContent(dto.getContent() == null ? "" : dto.getContent());
@@ -69,6 +70,7 @@ public class NoticeService {
     public void update(Long id, NoticeDTO dto) {
         SysNotice notice = detail(id);
         checkType(dto.getNoticeType());
+        checkStatus(dto.getStatus());
         notice.setTitle(dto.getTitle().trim());
         notice.setContent(dto.getContent() == null ? "" : dto.getContent());
         if (dto.getNoticeType() != null) {
@@ -136,6 +138,12 @@ public class NoticeService {
     private void checkType(Integer noticeType) {
         if (noticeType != null && noticeType != Constants.NOTICE_TYPE_NOTIFY && noticeType != Constants.NOTICE_TYPE_NOTICE) {
             throw new ServiceException("公告类型非法");
+        }
+    }
+
+    private void checkStatus(Integer status) {
+        if (status != null && !Constants.STATUS_NORMAL.equals(status) && !Constants.STATUS_DISABLED.equals(status)) {
+            throw new ServiceException("状态值非法");
         }
     }
 }

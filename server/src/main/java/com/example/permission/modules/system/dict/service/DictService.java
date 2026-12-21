@@ -169,11 +169,7 @@ public class DictService {
     @Transactional(rollbackFor = Exception.class)
     public Long dataAdd(DictDataDTO dto) {
         String dictType = dto.getDictType().trim();
-        SysDictType type = dictTypeMapper.selectOne(new LambdaQueryWrapper<SysDictType>()
-                .eq(SysDictType::getDictType, dictType).last("LIMIT 1"));
-        if (type == null) {
-            throw new ServiceException("字典类型不存在: " + dictType);
-        }
+        requireType(dictType);
         checkDataDuplicate(dictType, dto.getDictValue().trim(), null);
         checkStatus(dto.getStatus());
         SysDictData data = new SysDictData();
@@ -191,6 +187,7 @@ public class DictService {
     public void dataUpdate(Long id, DictDataDTO dto) {
         SysDictData data = dataDetail(id);
         String dictType = dto.getDictType().trim();
+        requireType(dictType);
         checkDataDuplicate(dictType, dto.getDictValue().trim(), id);
         checkStatus(dto.getStatus());
         data.setDictType(dictType);
@@ -219,6 +216,15 @@ public class DictService {
                 dictDataMapper.deleteById(id);
             }
         }
+    }
+
+    private SysDictType requireType(String dictType) {
+        SysDictType type = dictTypeMapper.selectOne(new LambdaQueryWrapper<SysDictType>()
+                .eq(SysDictType::getDictType, dictType).last("LIMIT 1"));
+        if (type == null) {
+            throw new ServiceException("字典类型不存在: " + dictType);
+        }
+        return type;
     }
 
     private void checkDataDuplicate(String dictType, String dictValue, Long excludeId) {

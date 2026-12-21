@@ -59,6 +59,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, Bell, FullScreen } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 import { logout } from '@/api/auth'
+import { resetDynamicRoutes } from '@/router'
 import { myNotices, unreadNoticeCount, markNoticeRead, markAllNoticesRead } from '@/api/notice'
 import Settings from './Settings.vue'
 
@@ -133,6 +134,7 @@ async function onCommand(command) {
       // 后端登出失败也清理本地
     }
     userStore.clearSession()
+    resetDynamicRoutes()
     ElMessage.success('已退出登录')
     router.push('/login')
   }

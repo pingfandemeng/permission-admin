@@ -54,6 +54,7 @@
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-switch
+            v-permission="'system:user:edit'"
             :model-value="row.status === 0"
             :disabled="row.id === 1 || row.id === userStore.userInfo.id"
             @change="(val) => onStatusChange(row, val ? 0 : 1)"

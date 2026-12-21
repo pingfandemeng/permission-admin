@@ -33,6 +33,8 @@ public class LoginUser implements UserDetails, Serializable {
     private String password;
     /** 账号状态：0 正常，1 停用 */
     private Integer status;
+    /** 是否需要强制修改初始密码（登录时快照；改密后会话会被清空） */
+    private Boolean needChangePwd;
     /** 角色标识集合，如 [admin] */
     private List<String> roles = Collections.emptyList();
     /** 权限标识集合，如 [system:user:list, ...]；超管为 [*:*:*] */

@@ -1,8 +1,11 @@
 package com.example.permission.security;
 
+import com.example.permission.common.core.R;
 import com.example.permission.security.crypto.CryptoConstants;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -15,8 +18,12 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * JWT 认证过滤器：解析 Token → 校验 Redis 会话 → 写入 SecurityContext。
@@ -32,8 +39,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
+    /** 标记为需要强制改密的用户仅允许访问这些路径 */
+    private static final Set<String> PWD_CHANGE_ALLOWED_PATHS = new HashSet<>(Arrays.asList(
+            "/auth/me", "/auth/logout", "/auth/login", "/auth/captcha",
+            "/system/profile", "/system/profile/password", "/error"));
+
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
+    private final ObjectMapper objectMapper;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -57,6 +70,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
+            // 强制改密：未改密前只放行获取用户信息、登出、改密等必要接口
+            if (Boolean.TRUE.equals(loginUser.getNeedChangePwd()) && !isAllowedBeforePwdChange(request)) {
+                writeNeedChangePwdResponse(response);
+                SecurityContextHolder.clearContext();
+                return;
+            }
             break;
         }
         try {
@@ -65,6 +84,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 清除上下文，防止线程复用导致的身份串号
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private boolean isAllowedBeforePwdChange(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String path = uri.startsWith(contextPath) ? uri.substring(contextPath.length()) : uri;
+        return PWD_CHANGE_ALLOWED_PATHS.contains(path);
+    }
+
+    private void writeNeedChangePwdResponse(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        R<Void> body = R.fail(403, "请先修改初始密码");
+        response.getWriter().write(objectMapper.writeValueAsString(body));
     }
 
     /** 收集请求中所有可能携带 Token 的位置 */

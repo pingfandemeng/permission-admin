@@ -35,6 +35,7 @@ import { updatePassword } from '@/api/profile'
 import { logout } from '@/api/auth'
 import { useUserStore } from '@/store/user'
 import { useRouter } from 'vue-router'
+import { resetDynamicRoutes } from '@/router'
 
 const props = defineProps({
   tip: { type: String, default: '' },
@@ -85,6 +86,7 @@ async function submit() {
       // 忽略登出失败
     }
     userStore.clearSession()
+    resetDynamicRoutes()
     router.replace('/login')
   } finally {
     submitting.value = false
@@ -99,6 +101,7 @@ async function onLogout() {
   }
   userStore.setNeedChangePwd(false)
   userStore.clearSession()
+  resetDynamicRoutes()
   router.replace('/login')
 }
 </script>
