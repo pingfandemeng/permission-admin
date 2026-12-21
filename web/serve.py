@@ -41,28 +41,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Expires", "0")
         super().end_headers()
 
+    # 不向后端透传的逐跳头（长度/连接由 urllib 自行处理；不带 Accept-Encoding 避免压缩破坏签名校验）
+    HOP_BY_HOP = {
+        "host", "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+        "te", "trailers", "transfer-encoding", "upgrade", "content-length",
+        "accept-encoding", "expect",
+    }
+
     def _proxy(self):
         length = int(self.headers.get("Content-Length", 0) or 0)
         body = self.rfile.read(length) if length else None
+        # 保留原始 path+query（不做 URL 重编码），否则国密请求签名会因 query 变化而失败
         req = urllib.request.Request(BACKEND + self.path, data=body, method=self.command)
-        # 透传鉴权与内容相关请求头（部分网关会剥离 Authorization，故一并透传 X-Token / Cookie）
-        for k in ("Authorization", "X-Token", "Cookie", "Content-Type", "User-Agent", "Accept"):
-            if self.headers.get(k):
-                req.add_header(k, self.headers.get(k))
+        # 透传全部业务头：含 Authorization / X-Token / Cookie / X-Crypto-*（部分网关会剥离 Authorization）
+        for k, v in self.headers.items():
+            if k.lower() in self.HOP_BY_HOP:
+                continue
+            req.add_header(k, v)
+        upstream_headers = None
         try:
             with urllib.request.urlopen(req, timeout=20) as r:
                 data = r.read()
                 code = r.status
                 ct = r.headers.get("Content-Type", "application/json")
+                upstream_headers = r.headers
         except urllib.error.HTTPError as e:
             data = e.read()
             code = e.code
             ct = e.headers.get("Content-Type", "application/json")
+            upstream_headers = e.headers
         except Exception as e:  # 后端不可达时返回 JSON，便于前端提示
             data = ('{"code":500,"msg":"后端服务不可达: %s"}' % str(e)).encode("utf-8")
             code = 502
             ct = "application/json; charset=utf-8"
         self.send_response(code)
+        # 回传国密协议响应头（前端验签/解密必需）
+        if upstream_headers is not None:
+            for k, v in upstream_headers.items():
+                if k.lower().startswith("x-crypto-"):
+                    self.send_header(k, v)
         self.send_header("Content-Type", ct)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()

@@ -8,16 +8,30 @@ ROOT="/workspace/permission-admin"
 JDK8="/opt/jdk8"
 export MYSQL_PASSWORD="${MYSQL_PASSWORD:-root}"
 LOG="/tmp/boot.log"
+# 国密接口加密配置（本机部署 env 文件，权限 600、不入库；不存在则由 application.yml 默认值/命令行环境变量决定）
+if [ -f "$ROOT/server/config/crypto-dev.env" ]; then
+  set -a
+  . "$ROOT/server/config/crypto-dev.env"
+  set +a
+fi
+
 
 log() { echo "[$(date '+%F %T')] $*"; }
 
 # 单实例保护：平台自启动与 supervisord 可能同时拉起本脚本，抢到锁的才继续
-LOCK_FILE="/tmp/permission-admin-boot.lock"
-exec 9>"$LOCK_FILE"
-if ! flock -n 9; then
-  log "another boot instance is holding the lock, exit"
-  exit 0
+# 注意：不能用 flock + exec 9>file，fd 会被 redis/mysqld/java 等子进程继承，锁永不释放
+LOCK_DIR="/tmp/permission-admin-boot.lockd"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  OLD_PID="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+  if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+    log "another boot instance is holding the lock (pid $OLD_PID), exit"
+    exit 0
+  fi
+  rm -rf "$LOCK_DIR"
+  mkdir "$LOCK_DIR" 2>/dev/null || { log "lock dir unavailable, exit"; exit 0; }
 fi
+echo "$$" > "$LOCK_DIR/pid"
+trap 'rm -rf "$LOCK_DIR"' EXIT
 
 log "===== boot start ====="
 mkdir -p /var/run/mysqld 2>/dev/null && chown mysql:mysql /var/run/mysqld 2>/dev/null

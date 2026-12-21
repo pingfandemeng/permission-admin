@@ -1,5 +1,6 @@
 package com.example.permission.security;
 
+import com.example.permission.security.crypto.CryptoConstants;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import org.springframework.lang.NonNull;
@@ -68,7 +69,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     /** 收集请求中所有可能携带 Token 的位置 */
     private List<String> resolveCandidates(HttpServletRequest request) {
-        List<String> candidates = new ArrayList<String>(4);
+        List<String> candidates = new ArrayList<String>(5);
+        // 国密加密传输模式：CryptoFilter 解密 X-Crypto-Auth 后写入的 request attribute 优先
+        Object cryptoToken = request.getAttribute(CryptoConstants.ATTR_AUTH_TOKEN);
+        if (cryptoToken != null) {
+            addCandidate(candidates, String.valueOf(cryptoToken), true);
+        }
         addCandidate(candidates, request.getHeader("Authorization"), true);
         addCandidate(candidates, request.getHeader("X-Token"), true);
         if (request.getCookies() != null) {

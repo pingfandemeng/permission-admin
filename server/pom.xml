@@ -100,6 +100,13 @@
             <version>${knife4j.version}</version>
         </dependency>
 
+        <!-- 国密算法（SM2/SM3/SM4）：接口加密用 -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>1.78.1</version>
+        </dependency>
+
         <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>

@@ -6,6 +6,13 @@ set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 JDK8="${JDK8_HOME:-/opt/jdk8}"
 export MYSQL_PASSWORD="${MYSQL_PASSWORD:-root}"
+# 国密接口加密配置（本机部署 env 文件，权限 600、不入库；不存在则由 application.yml 默认值/命令行环境变量决定）
+if [ -f "$ROOT/server/config/crypto-dev.env" ]; then
+  set -a
+  . "$ROOT/server/config/crypto-dev.env"
+  set +a
+fi
+
 
 echo "[1/5] 启动 Redis ..."
 if ! redis-cli ping >/dev/null 2>&1; then

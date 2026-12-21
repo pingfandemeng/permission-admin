@@ -37,6 +37,8 @@ public class RateLimitService {
 
     public static final String SCENE_LOGIN = "login";
     public static final String SCENE_CAPTCHA = "captcha";
+    public static final String SCENE_CRYPTO_HANDSHAKE = "crypto:handshake";
+    public static final String SCENE_CRYPTO_INIT = "crypto:init";
 
     /**
      * 校验是否超出限流，超出由调用方或本方法抛出 429 业务码
@@ -72,5 +74,15 @@ public class RateLimitService {
     /** 验证码接口限流 */
     public void checkCaptcha(String ip) {
         check(SCENE_CAPTCHA, ip, configService.getRateLimitCaptcha());
+    }
+
+    /** 国密握手 POST（SM2 解密开销大，主要限流靠这里） */
+    public void checkCryptoHandshake(String ip) {
+        check(SCENE_CRYPTO_HANDSHAKE, ip, configService.getRateLimitCryptoHandshake());
+    }
+
+    /** 国密握手 GET（宽松防刷，避免 NAT 出口下误伤） */
+    public void checkCryptoInit(String ip) {
+        check(SCENE_CRYPTO_INIT, ip, configService.getRateLimitCryptoInit());
     }
 }

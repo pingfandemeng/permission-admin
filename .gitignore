@@ -20,3 +20,6 @@ dump.rdb
 *.iml
 .vscode/
 .DS_Store
+
+# 本地国密密钥（只允许保留在部署机）
+server/config/*.env

@@ -3,7 +3,14 @@ package com.example.permission.config;
 import com.example.permission.security.JwtAuthenticationFilter;
 import com.example.permission.security.RestAccessDeniedHandler;
 import com.example.permission.security.RestAuthenticationEntryPoint;
+import com.example.permission.security.crypto.CryptoFilter;
+import com.example.permission.security.crypto.CryptoProperties;
+import com.example.permission.security.crypto.CryptoSessionService;
+import com.example.permission.security.crypto.Sm2CryptoService;
+import com.example.permission.security.crypto.Sm4CryptoService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -34,10 +41,11 @@ public class SecurityConfig {
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
 
-    /** 白名单：登录、验证码、接口文档、错误页 */
+    /** 白名单：登录、验证码、国密握手、接口文档、错误页 */
     private static final String[] WHITE_LIST = {
             "/auth/login",
             "/auth/captcha",
+            "/crypto/**",
             "/doc.html",
             "/webjars/**",
             "/swagger-resources/**",
@@ -60,7 +68,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   CryptoProperties cryptoProperties,
+                                                   CryptoSessionService cryptoSessionService,
+                                                   Sm2CryptoService sm2CryptoService,
+                                                   Sm4CryptoService sm4CryptoService,
+                                                   ObjectMapper objectMapper) throws Exception {
+        // 手动 new，不加 @Component/@Bean，避免被 Spring Boot 自动注册为 Servlet Filter 导致重复执行
+        CryptoFilter cryptoFilter = new CryptoFilter(cryptoProperties, cryptoSessionService,
+                sm2CryptoService, sm4CryptoService, objectMapper);
         http
                 .csrf().disable()
                 .httpBasic().disable()
@@ -77,8 +93,23 @@ public class SecurityConfig {
                 .antMatchers(WHITE_LIST).permitAll()
                 .anyRequest().authenticated()
                 .and()
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                // 顺序：先注册 jwt 的排序，再把 crypto 插在 jwt 之前（先解密 body/Token，再 JWT 认证）
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(cryptoFilter, JwtAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    /**
+     * 关闭 JwtAuthenticationFilter 的 Servlet 容器自动注册：
+     * 它带 @Component 且继承 OncePerRequestFilter，Boot 会自动再注册一次；
+     * 重复执行那次位于 Security 链之外，读不到 CryptoFilter 解密出的 Token，也浪费性能。
+     */
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtAuthenticationFilterRegistration(
+            JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 }

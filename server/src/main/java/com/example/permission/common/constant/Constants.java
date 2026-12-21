@@ -49,6 +49,8 @@ public interface Constants {
     String CFG_LOGIN_LOCK_MINUTES = "sys.login.lockMinutes";
     String CFG_RATE_LIMIT_LOGIN = "sys.rate.limit.login";
     String CFG_RATE_LIMIT_CAPTCHA = "sys.rate.limit.captcha";
+    String CFG_RATE_LIMIT_CRYPTO_HANDSHAKE = "sys.rate.limit.crypto.handshake";
+    String CFG_RATE_LIMIT_CRYPTO_INIT = "sys.rate.limit.crypto.init";
     String CFG_PASSWORD_MAX_LENGTH = "sys.password.maxLength";
 
     /** 登录会话策略：1=单端登录（新登录踢掉旧会话），0=允许多端登录 */

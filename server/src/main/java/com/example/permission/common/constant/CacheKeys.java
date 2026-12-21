@@ -34,4 +34,13 @@ public interface CacheKeys {
 
     /** 会话最近活跃时间：online:active:{jti} -> 毫秒时间戳（请求节流更新） */
     String ONLINE_ACTIVE = "online:active:";
+
+    /** 国密接口加密会话：crypto:session:{sessionId} -> CryptoSession JSON（TTL 滑动） */
+    String CRYPTO_SESSION = "crypto:session:";
+
+    /** 国密握手一次性 ID：crypto:handshake:{handshakeId} -> JSON（TTL 60s，消费即删） */
+    String CRYPTO_HANDSHAKE = "crypto:handshake:";
+
+    /** 国密请求防重放：crypto:nonce:{sessionId}:{nonce} -> "1"（TTL 600s） */
+    String CRYPTO_NONCE = "crypto:nonce:";
 }

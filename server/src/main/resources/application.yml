@@ -58,6 +58,39 @@ jwt:
   expire-seconds: ${JWT_EXPIRE_SECONDS:7200}
   header: Authorization
 
+# 国密接口加密（SM4-CBC + HMAC-SM3，SM2 仅用于握手；详见 docs/code-wiki/08-国密接口加密方案.md）
+# 密钥只能通过环境变量/外部配置文件注入，仓库内不写任何真实私钥
+crypto:
+  enabled: ${CRYPTO_ENABLED:true}
+  mode: ${CRYPTO_MODE:optional}                # off | optional | enforce
+  algorithm: SM4-CBC-HMAC-SM3
+  encrypt-token: ${CRYPTO_ENCRYPT_TOKEN:false}
+  allow-plaintext-token: ${CRYPTO_ALLOW_PLAINTEXT_TOKEN:true}
+  session-ttl-seconds: 1800
+  session-max-lifetime-seconds: 28800
+  timestamp-skew-seconds: 300
+  nonce-ttl-seconds: 600
+  handshake-ttl-seconds: 60
+  max-body-size: 2MB
+  exclude-paths:
+    - /crypto/**
+    - /auth/captcha   # 登录前获取验证码（无会话，无法加密）
+    - /doc.html
+    - /webjars/**
+    - /swagger-resources/**
+    - /v3/api-docs/**
+    - /v2/api-docs/**
+    - /swagger-ui/**
+    - /favicon.ico
+    - /error
+  sm2:
+    enc-key-id: ${CRYPTO_SM2_ENC_KEY_ID:sm2-enc-v1}
+    enc-public-key: ${CRYPTO_SM2_ENC_PUBLIC_KEY:}
+    enc-private-key: ${CRYPTO_SM2_ENC_PRIVATE_KEY:}
+    sign-key-id: ${CRYPTO_SM2_SIGN_KEY_ID:sm2-sign-v1}
+    sign-public-key: ${CRYPTO_SM2_SIGN_PUBLIC_KEY:}
+    sign-private-key: ${CRYPTO_SM2_SIGN_PRIVATE_KEY:}
+
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   type-aliases-package: com.example.permission.modules.**.entity

@@ -36,6 +36,8 @@ public class ConfigService {
     private static final String DEFAULT_LOGIN_LOCK_MINUTES = "10";
     private static final String DEFAULT_RATE_LIMIT_LOGIN = "20";
     private static final String DEFAULT_RATE_LIMIT_CAPTCHA = "60";
+    private static final String DEFAULT_RATE_LIMIT_CRYPTO_HANDSHAKE = "120";
+    private static final String DEFAULT_RATE_LIMIT_CRYPTO_INIT = "300";
     private static final String DEFAULT_LOGIN_SINGLE_SESSION = "0";
 
     /**
@@ -86,6 +88,16 @@ public class ConfigService {
 
     public int getRateLimitCaptcha() {
         return getInt(Constants.CFG_RATE_LIMIT_CAPTCHA, Integer.parseInt(DEFAULT_RATE_LIMIT_CAPTCHA));
+    }
+
+    /** 国密握手 POST 限流（次/分钟/IP，0 表示不限） */
+    public int getRateLimitCryptoHandshake() {
+        return getInt(Constants.CFG_RATE_LIMIT_CRYPTO_HANDSHAKE, Integer.parseInt(DEFAULT_RATE_LIMIT_CRYPTO_HANDSHAKE));
+    }
+
+    /** 国密握手 GET 宽松防刷（次/分钟/IP，0 表示不限） */
+    public int getRateLimitCryptoInit() {
+        return getInt(Constants.CFG_RATE_LIMIT_CRYPTO_INIT, Integer.parseInt(DEFAULT_RATE_LIMIT_CRYPTO_INIT));
     }
 
     /**
