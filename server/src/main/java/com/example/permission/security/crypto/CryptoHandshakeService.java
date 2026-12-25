@@ -23,7 +23,6 @@ public class CryptoHandshakeService {
 
     /** GET /crypto/handshake：服务端未启用时返回 enabled=false，前端走明文兼容 */
     public HandshakeInitVO init(String clientIp) {
-        rateLimitService.checkCryptoInit(clientIp);
         if (!isActive()) {
             return HandshakeInitVO.builder()
                     .enabled(false)
@@ -32,6 +31,8 @@ public class CryptoHandshakeService {
                     .encryptToken(false)
                     .build();
         }
+        // 服务端关闭加密时不计入限流，避免前端轮询把攻击面/配额无效放大
+        rateLimitService.checkCryptoInit(clientIp);
         long serverTime = System.currentTimeMillis();
         long expiresIn = props.getHandshakeTtlSeconds();
         boolean encryptToken = props.isEncryptToken();

@@ -177,7 +177,12 @@ public class ConfigService {
         if (dto.getRemark() != null) {
             config.setRemark(dto.getRemark().trim());
         }
-        configMapper.updateById(config);
+        try {
+            configMapper.updateById(config);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_config_key 冲突
+            throw new ServiceException("参数键名已存在: " + key);
+        }
         // 缓存操作放到事务提交后：回滚时不应误清/误写缓存
         TxAfterCommit.run(() -> {
             if (!key.equals(oldKey)) {

@@ -41,15 +41,15 @@ export function isServerCryptoDisabled() {
   return serverEnabled === false
 }
 
-/** 过期清扫：至多每分钟一次，避免每个响应都全量遍历 Map */
+/** 过期清扫：至多每分钟一次，避免每个响应都全量遍历 Map；但超限时不受节流限制 */
 function sweepExpiredNonces(now) {
-  if (now - lastSweepAt < SWEEP_INTERVAL_MS) {
-    return
-  }
-  lastSweepAt = now
-  for (const [key, ts] of responseNonces) {
-    if (now - ts > NONCE_TTL_MS) {
-      responseNonces.delete(key)
+  // Array.from 快照遍历，边遍历边删更安全（Map 迭代器删除行为受引擎影响）
+  if (now - lastSweepAt >= SWEEP_INTERVAL_MS) {
+    lastSweepAt = now
+    for (const [key, ts] of Array.from(responseNonces)) {
+      if (now - ts > NONCE_TTL_MS) {
+        responseNonces.delete(key)
+      }
     }
   }
   // Map 按插入序遍历：超限时从最旧开始丢弃

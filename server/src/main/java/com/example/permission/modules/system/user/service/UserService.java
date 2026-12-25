@@ -183,7 +183,8 @@ public class UserService {
         }
         List<SysUser> users = userMapper.selectBatchIds(validIds);
         if (users.size() != validIds.size()) {
-            throw new ServiceException("存在无效的用户ID");
+            // 保持原来的提示语义：不存在的 ID 与已删除一样，都按“用户不存在或已删除”提示
+            throw new ServiceException("用户不存在或已删除");
         }
         roleMapper.deleteUserRolesByUserIds(validIds);
         userMapper.deleteBatchIds(validIds);
