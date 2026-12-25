@@ -23,6 +23,10 @@ let serverEnabled = null
 
 const responseNonces = new Map()
 const NONCE_TTL_MS = 10 * 60 * 1000
+// 安全阀：防止极端流量下 Map 无界增长（正常流量 10 分钟窗口远达不到该量级）
+const MAX_NONCES = 10000
+const SWEEP_INTERVAL_MS = 60 * 1000
+let lastSweepAt = 0
 
 export function getSession() {
   return session
@@ -37,14 +41,28 @@ export function isServerCryptoDisabled() {
   return serverEnabled === false
 }
 
-/** 响应 nonce 去重：首次出现返回 true；10 分钟内重复返回 false */
-export function rememberResponseNonce(nonce) {
-  const now = Date.now()
+/** 过期清扫：至多每分钟一次，避免每个响应都全量遍历 Map */
+function sweepExpiredNonces(now) {
+  if (now - lastSweepAt < SWEEP_INTERVAL_MS) {
+    return
+  }
+  lastSweepAt = now
   for (const [key, ts] of responseNonces) {
     if (now - ts > NONCE_TTL_MS) {
       responseNonces.delete(key)
     }
   }
+  // Map 按插入序遍历：超限时从最旧开始丢弃
+  while (responseNonces.size > MAX_NONCES) {
+    const oldest = responseNonces.keys().next().value
+    responseNonces.delete(oldest)
+  }
+}
+
+/** 响应 nonce 去重：首次出现返回 true；10 分钟内重复返回 false */
+export function rememberResponseNonce(nonce) {
+  const now = Date.now()
+  sweepExpiredNonces(now)
   if (responseNonces.has(nonce)) {
     return false
   }

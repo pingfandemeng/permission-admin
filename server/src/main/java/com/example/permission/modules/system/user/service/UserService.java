@@ -6,6 +6,7 @@ import com.example.permission.common.constant.CacheKeys;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.modules.system.role.entity.SysRole;
 import com.example.permission.modules.system.role.vo.UserRoleNameVO;
 import com.example.permission.modules.system.role.mapper.RoleMapper;
@@ -23,6 +24,7 @@ import com.example.permission.security.TokenService;
 import com.example.permission.modules.system.config.service.ConfigService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -119,7 +121,12 @@ public class UserService {
         user.setAvatar("");
         user.setStatus(dto.getStatus() == null ? Constants.STATUS_NORMAL : dto.getStatus());
         user.setRemark(dto.getRemark() == null ? "" : dto.getRemark().trim());
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_username 冲突（前置查询与插入之间被并发插入）
+            throw new ServiceException("用户名已存在: " + username);
+        }
 
         saveRoles(user.getId(), dto.getRoleIds());
         return user.getId();
@@ -149,32 +156,38 @@ public class UserService {
             Set<Long> currentRoleIds = new HashSet<>(roleMapper.selectRoleIdsByUserId(id));
             if (!currentRoleIds.equals(new HashSet<>(newRoleIds))) {
                 saveRoles(id, dto.getRoleIds());
-                tokenService.kickOutUser(id);
+                // 事务提交后再踢下线：回滚时不应把人踢掉
+                TxAfterCommit.run(() -> tokenService.kickOutUser(id));
             }
         }
     }
 
     /**
-     * 批量删除：禁止删除自己、禁止删除超管
+     * 批量删除：禁止删除自己、禁止删除超管；批量校验 + 批量删除关联/用户，事务提交后统一踢下线
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteByIds(List<Long> ids) {
-        Long currentUserId = SecurityUtils.getUserId();
-        for (Long id : ids) {
-            if (id == null) {
-                continue;
-            }
-            if (id.equals(currentUserId)) {
-                throw new ServiceException("不允许删除当前登录用户");
-            }
-            if (Constants.SUPER_ADMIN_ID.equals(id)) {
-                throw new ServiceException("不允许删除内置超级管理员");
-            }
-            requireUser(id);
-            roleMapper.deleteUserRoles(id);
-            userMapper.deleteById(id);
-            tokenService.kickOutUser(id);
+        if (ids == null || ids.isEmpty()) {
+            return;
         }
+        List<Long> validIds = ids.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        if (validIds.isEmpty()) {
+            return;
+        }
+        Long currentUserId = SecurityUtils.getUserId();
+        if (validIds.contains(currentUserId)) {
+            throw new ServiceException("不允许删除当前登录用户");
+        }
+        if (validIds.contains(Constants.SUPER_ADMIN_ID)) {
+            throw new ServiceException("不允许删除内置超级管理员");
+        }
+        List<SysUser> users = userMapper.selectBatchIds(validIds);
+        if (users.size() != validIds.size()) {
+            throw new ServiceException("存在无效的用户ID");
+        }
+        roleMapper.deleteUserRolesByUserIds(validIds);
+        userMapper.deleteBatchIds(validIds);
+        TxAfterCommit.run(() -> validIds.forEach(tokenService::kickOutUser));
     }
 
     /**
@@ -199,7 +212,8 @@ public class UserService {
         user.setStatus(status);
         userMapper.updateById(user);
         if (Constants.STATUS_DISABLED.equals(status)) {
-            tokenService.kickOutUser(id);
+            // 事务提交后再踢下线：回滚时不应把人踢掉
+            TxAfterCommit.run(() -> tokenService.kickOutUser(id));
         }
     }
 
@@ -219,9 +233,12 @@ public class UserService {
             user.setNeedChangePwd(1);
         }
         userMapper.updateById(user);
-        // 重置密码同时解除登录失败锁定
-        stringRedisTemplate.delete(CacheKeys.LOGIN_FAIL + exist.getUsername().toLowerCase(Locale.ROOT));
-        tokenService.kickOutUser(id);
+        // Redis 副作用统一放到事务提交后：回滚时不应误清锁定计数/误踢下线
+        TxAfterCommit.run(() -> {
+            // 重置密码同时解除登录失败锁定
+            stringRedisTemplate.delete(CacheKeys.LOGIN_FAIL + exist.getUsername().toLowerCase(Locale.ROOT));
+            tokenService.kickOutUser(id);
+        });
     }
 
     /**
@@ -293,7 +310,8 @@ public class UserService {
             throw new ServiceException("内置超级管理员的角色不允许修改");
         }
         saveRoles(id, dto.getRoleIds());
-        tokenService.kickOutUser(id);
+        // 事务提交后再踢下线：回滚时不应把人踢掉
+        TxAfterCommit.run(() -> tokenService.kickOutUser(id));
     }
 
     /**

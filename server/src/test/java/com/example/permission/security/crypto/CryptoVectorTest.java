@@ -44,7 +44,7 @@ class CryptoVectorTest {
 
     @Test
     void requestCanonicalVector() {
-        String canonical = CryptoFilter.requestCanonical("POST", "/api/auth/login", "", SESSION_ID,
+        String canonical = CryptoCanonical.request("POST", "/api/auth/login", "", SESSION_ID,
                 "1760000000000", NONCE, IV_BASE64,
                 "70e2d0cd110896779160294b3beb197292940b4354b5af248200dec7da7556ae", "-");
         assertEquals("pm-request-v1\n"
@@ -65,7 +65,7 @@ class CryptoVectorTest {
 
     @Test
     void responseCanonicalVector() {
-        String canonical = CryptoFilter.responseCanonical(200, SESSION_ID, "1760000000001", RESP_NONCE,
+        String canonical = CryptoCanonical.response(200, SESSION_ID, "1760000000001", RESP_NONCE,
                 IV_BASE64, "70e2d0cd110896779160294b3beb197292940b4354b5af248200dec7da7556ae");
         assertEquals("pm-response-v1\n"
                 + "200\n"
