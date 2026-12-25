@@ -129,7 +129,12 @@ public class RoleService {
         if (dto.getRemark() != null) {
             role.setRemark(dto.getRemark().trim());
         }
-        roleMapper.updateById(role);
+        try {
+            roleMapper.updateById(role);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_role_key 冲突
+            throw new ServiceException("角色标识已存在: " + roleKey);
+        }
         // 事务提交后再踢下线：回滚时不应把人踢掉
         TxAfterCommit.run(() -> kickUsersOfRole(id));
     }

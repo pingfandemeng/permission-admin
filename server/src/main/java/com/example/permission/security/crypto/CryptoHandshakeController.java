@@ -4,6 +4,7 @@ import com.example.permission.common.core.R;
 import com.example.permission.common.exception.ServiceException;
 import com.example.permission.security.ClientInfoHelper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +23,7 @@ import javax.servlet.http.HttpServletResponse;
  * </ul>
  * 错误统一返回明文 R（HTTP 400，限流 429 保持现有约定），不泄露内部细节。
  */
+@Slf4j
 @RestController
 @RequestMapping("/crypto")
 @RequiredArgsConstructor
@@ -45,7 +47,14 @@ public class CryptoHandshakeController {
             if (CryptoErrorCode.isCryptoCode(e.getCode())) {
                 return ResponseEntity.status(400).body(R.fail(e.getCode(), e.getMessage()));
             }
+            // 429 限流保持既有约定：交给全局异常处理器返回 code=429 的业务失败（HTTP 200，同旧版行为）
             throw e;
+        } catch (Exception e) {
+            // 兜底：Redis 写会话失败、SM2 签名异常等非业务异常统一收敛为协议错误（HTTP 400 + 5001），
+            // 不泄露内部细节，也不让前端收到 HTTP 200 + "系统异常" 而无法触发重试
+            log.warn("[crypto] 握手失败: {}", e.getMessage());
+            return ResponseEntity.status(400).body(R.fail(CryptoErrorCode.HANDSHAKE_INVALID.getCode(),
+                    CryptoErrorCode.HANDSHAKE_INVALID.getMessage()));
         }
     }
 }

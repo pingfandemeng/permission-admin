@@ -213,7 +213,12 @@ public class DictService {
         if (dto.getRemark() != null) {
             data.setRemark(dto.getRemark().trim());
         }
-        dictDataMapper.updateById(data);
+        try {
+            dictDataMapper.updateById(data);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_dict_data(dict_type, dict_value, deleted) 冲突
+            throw new ServiceException("该字典类型下存储值已存在: " + dto.getDictValue().trim());
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -222,11 +227,34 @@ public class DictService {
             return;
         }
         for (Long id : ids) {
-            if (id != null) {
-                dataDetail(id);
+            if (id == null) {
+                continue;
+            }
+            SysDictData data = dataDetail(id);
+            try {
                 dictDataMapper.deleteById(id);
+            } catch (DuplicateKeyException e) {
+                // 唯一索引 uk_dict_data(dict_type, dict_value, deleted) 冲突：同值已被软删过一条，
+                // 再删一条同值记录会撞上已删除行。此时改用带唯一后缀的值让软删落库，保持“已删除”语义可追溯。
+                retireDeletedRow(data);
             }
         }
+    }
+
+    /**
+     * 软删撞唯一索引时的兜底：改写原记录的值，并带上被软删行的 id 拼接，
+     * 使其在 (dict_type, dict_value, deleted=1) 维度上不再冲突。
+     * 字典值查询只命中 deleted=0 的行，已删记录不再对外可见，因此该改写不影响业务查询。
+     */
+    private void retireDeletedRow(SysDictData data) {
+        String suffix = "#deleted#" + data.getId();
+        String value = data.getDictValue() == null ? "" : data.getDictValue();
+        // dict_value 列长 64：超长时截断原值保留后缀，保证拼接后仍可落库
+        String newValue = value.length() + suffix.length() > 64
+                ? value.substring(0, 64 - suffix.length()) + suffix
+                : value + suffix;
+        dictDataMapper.updateValueById(data.getId(), newValue);
+        dictDataMapper.deleteById(data.getId());
     }
 
     private SysDictType requireType(String dictType) {

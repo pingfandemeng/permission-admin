@@ -26,7 +26,13 @@ public class CryptoErrorWriter {
      */
     public void write(HttpServletRequest request, HttpServletResponse response,
                       CryptoErrorCode code, int httpStatus, String sessionId) throws IOException {
-        log.warn("[crypto] {} {} -> {} ({}){}", request.getMethod(), request.getRequestURI(),
+        // 用应用内路径（去掉 context-path 前缀 /api），日志与前端实际请求路径保持一致
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        log.warn("[crypto] {} {} -> {} ({}){}", request.getMethod(), path,
                 code.getCode(), code.name(), sessionId == null ? "" : " sid=" + shortId(sessionId));
         jsonWriter.write(response, httpStatus, R.fail(code.getCode(), code.getMessage()), true);
     }
