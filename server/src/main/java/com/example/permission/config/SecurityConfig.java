@@ -3,12 +3,13 @@ package com.example.permission.config;
 import com.example.permission.security.JwtAuthenticationFilter;
 import com.example.permission.security.RestAccessDeniedHandler;
 import com.example.permission.security.RestAuthenticationEntryPoint;
+import com.example.permission.security.crypto.CryptoBodyCodec;
+import com.example.permission.security.crypto.CryptoErrorWriter;
 import com.example.permission.security.crypto.CryptoFilter;
 import com.example.permission.security.crypto.CryptoProperties;
-import com.example.permission.security.crypto.CryptoSessionService;
+import com.example.permission.security.crypto.CryptoRequestVerifier;
+import com.example.permission.security.crypto.CryptoResponseEncryptor;
 import com.example.permission.security.crypto.Sm2CryptoService;
-import com.example.permission.security.crypto.Sm4CryptoService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -70,14 +71,14 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    CryptoProperties cryptoProperties,
-                                                   CryptoSessionService cryptoSessionService,
                                                    Sm2CryptoService sm2CryptoService,
-                                                   Sm4CryptoService sm4CryptoService,
-                                                   ObjectMapper objectMapper,
-                                                   com.example.permission.security.TokenService tokenService) throws Exception {
+                                                   CryptoRequestVerifier cryptoRequestVerifier,
+                                                   CryptoBodyCodec cryptoBodyCodec,
+                                                   CryptoResponseEncryptor cryptoResponseEncryptor,
+                                                   CryptoErrorWriter cryptoErrorWriter) throws Exception {
         // 手动 new，不加 @Component/@Bean，避免被 Spring Boot 自动注册为 Servlet Filter 导致重复执行
-        CryptoFilter cryptoFilter = new CryptoFilter(cryptoProperties, cryptoSessionService,
-                sm2CryptoService, sm4CryptoService, objectMapper, tokenService);
+        CryptoFilter cryptoFilter = new CryptoFilter(cryptoProperties, sm2CryptoService,
+                cryptoRequestVerifier, cryptoBodyCodec, cryptoResponseEncryptor, cryptoErrorWriter);
         http
                 .csrf().disable()
                 .httpBasic().disable()

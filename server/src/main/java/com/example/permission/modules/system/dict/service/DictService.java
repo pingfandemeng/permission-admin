@@ -14,6 +14,7 @@ import com.example.permission.modules.system.dict.entity.SysDictType;
 import com.example.permission.modules.system.dict.mapper.DictDataMapper;
 import com.example.permission.modules.system.dict.mapper.DictTypeMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -77,7 +78,12 @@ public class DictService {
         type.setDictType(dictType);
         type.setStatus(dto.getStatus() == null ? Constants.STATUS_NORMAL : dto.getStatus());
         type.setRemark(dto.getRemark() == null ? "" : dto.getRemark().trim());
-        dictTypeMapper.insert(type);
+        try {
+            dictTypeMapper.insert(type);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_dict_type 冲突
+            throw new ServiceException("字典类型编码已存在: " + dictType);
+        }
         return type.getId();
     }
 
@@ -179,7 +185,12 @@ public class DictService {
         data.setSort(dto.getSort() == null ? 0 : dto.getSort());
         data.setStatus(dto.getStatus() == null ? Constants.STATUS_NORMAL : dto.getStatus());
         data.setRemark(dto.getRemark() == null ? "" : dto.getRemark().trim());
-        dictDataMapper.insert(data);
+        try {
+            dictDataMapper.insert(data);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_dict_data(dict_type, dict_value, deleted) 冲突
+            throw new ServiceException("该字典类型下存储值已存在: " + dto.getDictValue().trim());
+        }
         return data.getId();
     }
 

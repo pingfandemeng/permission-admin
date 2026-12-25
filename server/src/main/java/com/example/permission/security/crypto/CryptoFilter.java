@@ -1,12 +1,7 @@
 package com.example.permission.security.crypto;
 
-import com.example.permission.common.core.R;
-import com.example.permission.security.TokenService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.ContentCachingResponseWrapper;
@@ -14,13 +9,9 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 import javax.servlet.DispatcherType;
 import javax.servlet.FilterChain;
 import javax.servlet.ServletException;
-import javax.servlet.ServletInputStream;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 
@@ -29,6 +20,14 @@ import java.util.List;
  *
  * <p>不要标注 @Component / @Bean 暴露为 Servlet Filter：只由 SecurityConfig 手动构造并加入安全过滤链，
  * 避免像历史 JwtAuthenticationFilter 一样被 Spring Boot 自动注册导致重复执行。</p>
+ *
+ * <p>本类只做流程编排，具体职责分工：
+ * <ul>
+ *   <li>{@link CryptoRequestVerifier}：头格式/会话/时间戳/验签/防重放校验；</li>
+ *   <li>{@link CryptoBodyCodec}：信封解析与 Token/请求体解密；</li>
+ *   <li>{@link CryptoResponseEncryptor}：响应加密；</li>
+ *   <li>{@link CryptoErrorWriter}：协议错误明文写出。</li>
+ * </ul>
  *
  * <p>行为要点：
  * <ul>
@@ -43,22 +42,22 @@ import java.util.List;
 public class CryptoFilter extends OncePerRequestFilter {
 
     private final CryptoProperties props;
-    private final CryptoSessionService sessionService;
     private final Sm2CryptoService sm2;
-    private final Sm4CryptoService sm4;
-    private final ObjectMapper objectMapper;
-    private final TokenService tokenService;
+    private final CryptoRequestVerifier verifier;
+    private final CryptoBodyCodec bodyCodec;
+    private final CryptoResponseEncryptor responseEncryptor;
+    private final CryptoErrorWriter errorWriter;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
-    public CryptoFilter(CryptoProperties props, CryptoSessionService sessionService,
-                        Sm2CryptoService sm2, Sm4CryptoService sm4, ObjectMapper objectMapper,
-                        TokenService tokenService) {
+    public CryptoFilter(CryptoProperties props, Sm2CryptoService sm2,
+                        CryptoRequestVerifier verifier, CryptoBodyCodec bodyCodec,
+                        CryptoResponseEncryptor responseEncryptor, CryptoErrorWriter errorWriter) {
         this.props = props;
-        this.sessionService = sessionService;
         this.sm2 = sm2;
-        this.sm4 = sm4;
-        this.objectMapper = objectMapper;
-        this.tokenService = tokenService;
+        this.verifier = verifier;
+        this.bodyCodec = bodyCodec;
+        this.responseEncryptor = responseEncryptor;
+        this.errorWriter = errorWriter;
     }
 
     /** ERROR dispatch 一律跳过：/error 明文处理 */
@@ -76,15 +75,8 @@ public class CryptoFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!isActive()) {
-            chain.doFilter(request, response);
-            return;
-        }
-        if (request.getDispatcherType() != DispatcherType.REQUEST) {
-            chain.doFilter(request, response);
-            return;
-        }
-        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+        if (!isActive() || request.getDispatcherType() != DispatcherType.REQUEST
+                || HttpMethod.OPTIONS.matches(request.getMethod())) {
             chain.doFilter(request, response);
             return;
         }
@@ -93,277 +85,65 @@ public class CryptoFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-
-        boolean anyCryptoHeader = hasAnyCryptoHeader(request);
-        if (!anyCryptoHeader) {
+        if (!hasAnyCryptoHeader(request)) {
             if (props.isEnforce()) {
-                writePlainError(request, response, CryptoErrorCode.SESSION_EXPIRED, 400, null);
-                return;
+                errorWriter.write(request, response, CryptoErrorCode.SESSION_EXPIRED, 400, null);
+            } else {
+                chain.doFilter(request, response);
             }
-            chain.doFilter(request, response);
             return;
         }
 
-        // ---------- 1. 头格式校验 ----------
-        String version = request.getHeader(CryptoConstants.HDR_VERSION);
-        String alg = request.getHeader(CryptoConstants.HDR_ALG);
-        String sessionId = request.getHeader(CryptoConstants.HDR_SESSION);
-        String timestampStr = request.getHeader(CryptoConstants.HDR_TIMESTAMP);
-        String nonce = request.getHeader(CryptoConstants.HDR_NONCE);
-        String sign = request.getHeader(CryptoConstants.HDR_SIGN);
-        String authHeader = request.getHeader(CryptoConstants.HDR_AUTH);
-
-        if (!CryptoConstants.PROTOCOL_VERSION.equals(version) || !CryptoConstants.ALGORITHM.equals(alg)) {
-            writePlainError(request, response, CryptoErrorCode.UNSUPPORTED_ALG, 400, sessionId);
-            return;
-        }
-        if (isBlank(sessionId) || sessionId.length() != 64 || !CryptoUtils.isHex(sessionId)
-                || isBlank(timestampStr) || nonce == null || nonce.length() != 32 || !CryptoUtils.isHex(nonce)
-                || sign == null || sign.length() != 64 || !CryptoUtils.isHex(sign)) {
-            writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-            return;
-        }
-        sessionId = sessionId.toLowerCase();
-        nonce = nonce.toLowerCase();
-        long timestamp;
         try {
-            timestamp = Long.parseLong(timestampStr.trim());
-        } catch (NumberFormatException e) {
-            writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-            return;
-        }
+            CryptoRequestVerifier.VerifiedRequest vr = verifier.verify(request);
 
-        // 强制加密 Token 时，拒绝明文 Token 头（防旧客户端降级）；仅检查显式头，不误伤残留 Cookie。
-        // 注意：只看"本系统签发且仍在有效期内的 JWT"（形如 header.payload.signature，可被本服务验签）。
-        // 公网发布网关会为分享链路注入平台站点令牌 `Authorization: Bearer sit_xxx`（非本系统 JWT），
-        // 不能一见 Authorization 头就抛 5009；非本系统 Token 一律忽略，继续按加密协议处理。
-        if (props.isEnforce() && props.isEncryptToken() && !props.isAllowPlaintextToken()) {
-            if (isOurToken(request.getHeader("Authorization")) || isOurToken(request.getHeader("X-Token"))) {
-                writePlainError(request, response, CryptoErrorCode.TOKEN_REQUIRED, 400, sessionId);
-                return;
+            // ---------- 解密 Token ----------
+            if (vr.authBytes != null) {
+                String authToken = bodyCodec.decryptToken(vr.authBytes, vr.encKey);
+                request.setAttribute(CryptoConstants.ATTR_AUTH_TOKEN, authToken);
             }
-        }
 
-        // ---------- 2. 会话 ----------
-        CryptoSession session = sessionService.getSession(sessionId);
-        if (session == null) {
-            writePlainError(request, response, CryptoErrorCode.SESSION_EXPIRED, 400, sessionId);
-            return;
-        }
+            // ---------- 解密请求体 ----------
+            HttpServletRequest requestToUse = request;
+            if (vr.envelope.cipherBytes != null) {
+                byte[] plain = bodyCodec.decryptBody(vr.envelope.cipherBytes, vr.envelope.ivBytes, vr.encKey);
+                requestToUse = new CryptoRequestWrapper(request, plain);
+            }
 
-        // ---------- 3. 时间戳窗口 ----------
-        if (Math.abs(System.currentTimeMillis() - timestamp) > props.getTimestampSkewSeconds() * 1000L) {
-            writePlainError(request, response, CryptoErrorCode.TIMESTAMP_INVALID, 400, sessionId);
-            return;
-        }
+            CryptoContext context = new CryptoContext(vr.sessionId, vr.session.getEncKeyHex(),
+                    vr.session.getMacKeyHex(), vr.session.getSignKeyId(), props.isEncryptToken());
+            requestToUse.setAttribute(CryptoConstants.ATTR_CONTEXT, context);
 
-        // ---------- 4. 读取请求体（限长） ----------
-        long maxBody = props.getMaxBodySize().toBytes();
-        if (request.getContentLengthLong() > maxBody) {
-            writePlainError(request, response, CryptoErrorCode.PAYLOAD_TOO_LARGE, 413, sessionId);
-            return;
-        }
-        byte[] rawBody = readBodyLimited(request, maxBody);
-        if (rawBody == null) {
-            writePlainError(request, response, CryptoErrorCode.PAYLOAD_TOO_LARGE, 413, sessionId);
-            return;
-        }
-
-        // ---------- 5. 信封解析 ----------
-        String ivBase64 = "";
-        byte[] ivBytes = null;
-        byte[] cipherBytes = null;
-        String ciphertextDigest;
-        if (rawBody.length > 0) {
-            JsonNode node;
+            // ---------- 执行业务并加密响应 ----------
+            ContentCachingResponseWrapper responseWrapper = new ContentCachingResponseWrapper(response);
             try {
-                node = objectMapper.readTree(rawBody);
+                chain.doFilter(requestToUse, responseWrapper);
             } catch (Exception e) {
-                writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-                return;
-            }
-            String iv = node.path("iv").isTextual() ? node.path("iv").asText() : null;
-            String ciphertext = node.path("ciphertext").isTextual() ? node.path("ciphertext").asText() : null;
-            if (iv == null || ciphertext == null) {
-                writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-                return;
-            }
-            try {
-                ivBytes = CryptoUtils.base64ToBytes(iv);
-                cipherBytes = CryptoUtils.base64ToBytes(ciphertext);
-            } catch (Exception e) {
-                writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-                return;
-            }
-            if (ivBytes.length != 16 || cipherBytes.length == 0 || (cipherBytes.length & 0x0F) != 0) {
-                writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-                return;
-            }
-            ivBase64 = iv;
-            ciphertextDigest = Sm3Kdf.sm3Hex(cipherBytes);
-        } else {
-            ciphertextDigest = CryptoConstants.SM3_EMPTY_HEX;
-        }
-
-        // ---------- 6. 请求 HMAC ----------
-        byte[] authBytes = null;
-        String authDigest;
-        if (authHeader != null && !authHeader.trim().isEmpty()) {
-            try {
-                authBytes = CryptoUtils.base64ToBytes(authHeader.trim());
-            } catch (Exception e) {
-                writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-                return;
-            }
-            if (authBytes.length < 32) {
-                writePlainError(request, response, CryptoErrorCode.HANDSHAKE_INVALID, 400, sessionId);
-                return;
-            }
-            authDigest = Sm3Kdf.sm3Hex(authBytes);
-        } else {
-            authDigest = CryptoConstants.AUTH_DIGEST_ABSENT;
-        }
-
-        String rawQuery = request.getQueryString() == null ? "" : request.getQueryString();
-        String canonical = requestCanonical(request.getMethod(), request.getRequestURI(), rawQuery,
-                sessionId, String.valueOf(timestamp), nonce, ivBase64, ciphertextDigest, authDigest);
-        String expectedSign = Sm3Kdf.hmacSm3Hex(CryptoUtils.hexToBytes(session.getMacKeyHex()), canonical);
-        if (!CryptoUtils.constantTimeEqualsHex(expectedSign, sign)) {
-            writePlainError(request, response, CryptoErrorCode.SIGN_INVALID, 400, sessionId);
-            return;
-        }
-
-        // ---------- 7. nonce 防重放（验签通过后才写，避免未认证请求污染存储） ----------
-        if (!sessionService.markNonce(sessionId, nonce)) {
-            writePlainError(request, response, CryptoErrorCode.REPLAY, 400, sessionId);
-            return;
-        }
-
-        // ---------- 8. 解密 Token ----------
-        byte[] encKey = CryptoUtils.hexToBytes(session.getEncKeyHex());
-        byte[] macKey = CryptoUtils.hexToBytes(session.getMacKeyHex());
-        String authToken = null;
-        if (authBytes != null) {
-            try {
-                byte[] iv = Arrays.copyOfRange(authBytes, 0, 16);
-                byte[] ct = Arrays.copyOfRange(authBytes, 16, authBytes.length);
-                byte[] plain = sm4.decrypt(ct, encKey, iv);
-                authToken = new String(plain, StandardCharsets.UTF_8);
-                if (authToken.isEmpty()) {
-                    throw new IllegalStateException("空 token");
+                // 未处理异常交给容器走 ERROR dispatch（/error 明文）；不要加密半截响应
+                log.warn("[crypto] {} {} 业务处理异常: {}", request.getMethod(), path, e.getMessage());
+                if (e instanceof ServletException) {
+                    throw (ServletException) e;
                 }
-            } catch (Exception e) {
-                writePlainError(request, response, CryptoErrorCode.DECRYPT_FAILED, 400, sessionId);
-                return;
+                if (e instanceof IOException) {
+                    throw (IOException) e;
+                }
+                throw new ServletException(e);
             }
-            request.setAttribute(CryptoConstants.ATTR_AUTH_TOKEN, authToken);
-        }
 
-        // ---------- 9. 解密请求体 ----------
-        HttpServletRequest requestToUse = request;
-        if (cipherBytes != null) {
-            byte[] plain;
             try {
-                plain = sm4.decrypt(cipherBytes, encKey, ivBytes);
-                objectMapper.readTree(plain);
+                responseEncryptor.writeEncrypted(response, responseWrapper, vr.sessionId, vr.encKey, vr.macKey);
             } catch (Exception e) {
-                writePlainError(request, response, CryptoErrorCode.DECRYPT_FAILED, 400, sessionId);
-                return;
+                log.error("[crypto] {} {} 响应加密失败", request.getMethod(), path, e);
+                if (!response.isCommitted()) {
+                    response.reset();
+                    errorWriter.write(request, response, CryptoErrorCode.DECRYPT_FAILED, 500, vr.sessionId);
+                }
             }
-            requestToUse = new CryptoRequestWrapper(request, plain);
+        } catch (CryptoProtocolException e) {
+            // 日志定位用原始 sessionId 头（可能未通过校验）
+            errorWriter.write(request, response, e.getCode(), e.getHttpStatus(),
+                    request.getHeader(CryptoConstants.HDR_SESSION));
         }
-
-        CryptoContext context = new CryptoContext(sessionId, session.getEncKeyHex(), session.getMacKeyHex(),
-                session.getSignKeyId(), props.isEncryptToken());
-        requestToUse.setAttribute(CryptoConstants.ATTR_CONTEXT, context);
-
-        // ---------- 10. 执行业务并加密响应 ----------
-        ContentCachingResponseWrapper responseWrapper = new ContentCachingResponseWrapper(response);
-        try {
-            chain.doFilter(requestToUse, responseWrapper);
-        } catch (Exception e) {
-            // 未处理异常交给容器走 ERROR dispatch（/error 明文）；不要加密半截响应
-            log.warn("[crypto] {} {} 业务处理异常: {}", request.getMethod(), path, e.getMessage());
-            if (e instanceof ServletException) {
-                throw (ServletException) e;
-            }
-            if (e instanceof IOException) {
-                throw (IOException) e;
-            }
-            throw new ServletException(e);
-        }
-
-        byte[] respBody = responseWrapper.getContentAsByteArray();
-        String respContentType = responseWrapper.getContentType();
-        boolean jsonResponse = respContentType != null && respContentType.toLowerCase().contains("json");
-        if (respBody.length == 0 || !jsonResponse) {
-            // 空响应/非 JSON（如流式、文件）不加密，原样回写
-            responseWrapper.copyBodyToResponse();
-            return;
-        }
-
-        try {
-            long respTimestamp = System.currentTimeMillis();
-            String respNonce = CryptoUtils.bytesToHex(CryptoUtils.randomBytes(16));
-            byte[] respIv = CryptoUtils.randomBytes(16);
-            byte[] respCipher = sm4.encrypt(respBody, encKey, respIv);
-            String respIvBase64 = CryptoUtils.bytesToBase64(respIv);
-            String respCipherDigest = Sm3Kdf.sm3Hex(respCipher);
-            int status = responseWrapper.getStatus();
-            String respCanonical = responseCanonical(status, sessionId, String.valueOf(respTimestamp), respNonce,
-                    respIvBase64, respCipherDigest);
-            String respSign = Sm3Kdf.hmacSm3Hex(macKey, respCanonical);
-
-            CryptoEnvelope envelope = new CryptoEnvelope(respIvBase64, CryptoUtils.bytesToBase64(respCipher));
-            byte[] out = objectMapper.writeValueAsBytes(envelope);
-
-            response.setStatus(status);
-            response.setHeader(CryptoConstants.HDR_VERSION, CryptoConstants.PROTOCOL_VERSION);
-            response.setHeader(CryptoConstants.HDR_SESSION, sessionId);
-            response.setHeader(CryptoConstants.HDR_TIMESTAMP, String.valueOf(respTimestamp));
-            response.setHeader(CryptoConstants.HDR_NONCE, respNonce);
-            response.setHeader(CryptoConstants.HDR_SIGN, respSign);
-            response.setHeader(CryptoConstants.HDR_ALG, CryptoConstants.ALGORITHM);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            response.setContentLength(out.length);
-            response.getOutputStream().write(out);
-            response.getOutputStream().flush();
-        } catch (Exception e) {
-            log.error("[crypto] {} {} 响应加密失败", request.getMethod(), path, e);
-            if (!response.isCommitted()) {
-                response.reset();
-                writePlainError(request, response, CryptoErrorCode.DECRYPT_FAILED, 500, sessionId);
-            }
-        }
-    }
-
-    // ---------------- canonical string ----------------
-
-    static String requestCanonical(String method, String requestUri, String rawQuery, String sessionId,
-                                   String timestamp, String nonce, String ivBase64,
-                                   String ciphertextDigest, String authDigest) {
-        return CryptoConstants.CANON_REQUEST + "\n"
-                + method.toUpperCase() + "\n"
-                + requestUri + "\n"
-                + rawQuery + "\n"
-                + sessionId + "\n"
-                + timestamp + "\n"
-                + nonce + "\n"
-                + ivBase64 + "\n"
-                + ciphertextDigest + "\n"
-                + authDigest;
-    }
-
-    static String responseCanonical(int status, String sessionId, String timestamp, String nonce,
-                                    String ivBase64, String ciphertextDigest) {
-        return CryptoConstants.CANON_RESPONSE + "\n"
-                + status + "\n"
-                + sessionId + "\n"
-                + timestamp + "\n"
-                + nonce + "\n"
-                + ivBase64 + "\n"
-                + ciphertextDigest;
     }
 
     // ---------------- 工具方法 ----------------
@@ -419,69 +199,5 @@ public class CryptoFilter extends OncePerRequestFilter {
             }
         }
         return false;
-    }
-
-    /** 读取请求体，超过上限返回 null */
-    private byte[] readBodyLimited(HttpServletRequest request, long maxBytes) throws IOException {
-        ServletInputStream in = request.getInputStream();
-        if (in == null) {
-            return new byte[0];
-        }
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        long total = 0;
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            total += n;
-            if (total > maxBytes) {
-                return null;
-            }
-            out.write(buf, 0, n);
-        }
-        return out.toByteArray();
-    }
-
-    private void writePlainError(HttpServletRequest request, HttpServletResponse response,
-                                 CryptoErrorCode code, int httpStatus, String sessionId) throws IOException {
-        log.warn("[crypto] {} {} -> {} ({}){}", request.getMethod(), pathWithinApplication(request),
-                code.getCode(), code.name(), sessionId == null ? "" : " sid=" + shortId(sessionId));
-        if (response.isCommitted()) {
-            return;
-        }
-        byte[] body = objectMapper.writeValueAsBytes(R.fail(code.getCode(), code.getMessage()));
-        response.setStatus(httpStatus);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setHeader("Cache-Control", "no-store");
-        response.setContentLength(body.length);
-        response.getOutputStream().write(body);
-        response.getOutputStream().flush();
-    }
-
-    private static String shortId(String sessionId) {
-        return sessionId.length() > 8 ? sessionId.substring(0, 8) : sessionId;
-    }
-
-    /**
-     * 判断明文 Token 头里是否是"本系统签发的有效 JWT"（Authorization: Bearer <jwt> / X-Token: <jwt>）。
-     * <p>仅当客户端 / 旧版本客户端真的拿出我们签的 JWT 走明文头时才判定 5009；
-     * 网关注入的第三方令牌（如 `Bearer sit_xxx`）或任意无关字符串不触发误伤。</p>
-     */
-    private boolean isOurToken(String header) {
-        if (header == null || header.isEmpty()) {
-            return false;
-        }
-        String value = header.trim();
-        if (value.length() > 7 && value.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            value = value.substring(7).trim();
-        }
-        if (value.isEmpty()) {
-            return false;
-        }
-        return tokenService != null && tokenService.isValidToken(value);
-    }
-
-    private static boolean isBlank(String s) {
-        return s == null || s.trim().isEmpty();
     }
 }

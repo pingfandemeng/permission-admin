@@ -6,17 +6,20 @@ import com.example.permission.common.constant.CacheKeys;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.modules.system.config.dto.ConfigDTO;
 import com.example.permission.modules.system.config.dto.ConfigQuery;
 import com.example.permission.modules.system.config.entity.SysConfig;
 import com.example.permission.modules.system.config.mapper.ConfigMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -145,22 +148,28 @@ public class ConfigService {
         config.setConfigValue(dto.getConfigValue().trim());
         config.setConfigType(0);
         config.setRemark(dto.getRemark() == null ? "" : dto.getRemark().trim());
-        configMapper.insert(config);
-        putCache(key, config.getConfigValue());
+        try {
+            configMapper.insert(config);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_config_key 冲突
+            throw new ServiceException("参数键名已存在: " + key);
+        }
+        // 缓存回填放到事务提交后：回滚时不应把未生效的值写进缓存
+        TxAfterCommit.run(() -> putCache(key, config.getConfigValue()));
         return config.getId();
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void update(Long id, ConfigDTO dto) {
         SysConfig config = detail(id);
+        String oldKey = config.getConfigKey();
         String key = dto.getConfigKey().trim();
-        if (!key.equals(config.getConfigKey())) {
+        if (!key.equals(oldKey)) {
             Long count = configMapper.selectCount(new LambdaQueryWrapper<SysConfig>()
                     .eq(SysConfig::getConfigKey, key).ne(SysConfig::getId, id));
             if (count != null && count > 0) {
                 throw new ServiceException("参数键名已存在: " + key);
             }
-            evictCache(config.getConfigKey());
         }
         config.setConfigName(dto.getConfigName().trim());
         config.setConfigKey(key);
@@ -169,11 +178,18 @@ public class ConfigService {
             config.setRemark(dto.getRemark().trim());
         }
         configMapper.updateById(config);
-        putCache(key, config.getConfigValue());
+        // 缓存操作放到事务提交后：回滚时不应误清/误写缓存
+        TxAfterCommit.run(() -> {
+            if (!key.equals(oldKey)) {
+                evictCache(oldKey);
+            }
+            putCache(key, config.getConfigValue());
+        });
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteByIds(List<Long> ids) {
+        List<String> deletedKeys = new ArrayList<>();
         for (Long id : ids) {
             if (id == null) {
                 continue;
@@ -183,7 +199,11 @@ public class ConfigService {
                 throw new ServiceException("内置参数「" + config.getConfigName() + "」不允许删除");
             }
             configMapper.deleteById(id);
-            evictCache(config.getConfigKey());
+            deletedKeys.add(config.getConfigKey());
+        }
+        // 缓存清理放到事务提交后：回滚时不应误删缓存
+        if (!deletedKeys.isEmpty()) {
+            TxAfterCommit.run(() -> deletedKeys.forEach(this::evictCache));
         }
     }
 

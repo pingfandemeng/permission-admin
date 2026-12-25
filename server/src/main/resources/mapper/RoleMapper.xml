@@ -40,6 +40,14 @@
         DELETE FROM sys_user_role WHERE user_id = #{userId}
     </delete>
 
+    <!-- 批量删除多个用户的角色关联：用户批量删除时一条 SQL 搞定，替代逐个 DELETE -->
+    <delete id="deleteUserRolesByUserIds">
+        DELETE FROM sys_user_role WHERE user_id IN
+        <foreach collection="userIds" item="userId" open="(" separator="," close=")">
+            #{userId}
+        </foreach>
+    </delete>
+
     <select id="countUserByRoleId" resultType="int">
         SELECT COUNT(1) FROM sys_user_role WHERE role_id = #{roleId}
     </select>

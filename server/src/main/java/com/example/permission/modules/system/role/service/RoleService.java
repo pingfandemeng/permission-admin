@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.modules.system.menu.entity.SysMenu;
 import com.example.permission.modules.system.menu.mapper.MenuMapper;
 import com.example.permission.modules.system.menu.mapper.MenuQueryHelper;
@@ -20,6 +21,7 @@ import com.example.permission.security.SecurityUtils;
 import com.example.permission.security.TokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -88,7 +90,12 @@ public class RoleService {
         role.setSort(dto.getSort() == null ? 0 : dto.getSort());
         role.setStatus(dto.getStatus() == null ? Constants.STATUS_NORMAL : dto.getStatus());
         role.setRemark(dto.getRemark() == null ? "" : dto.getRemark().trim());
-        roleMapper.insert(role);
+        try {
+            roleMapper.insert(role);
+        } catch (DuplicateKeyException e) {
+            // 并发兜底：唯一索引 uk_role_key 冲突（前置查询与插入之间被并发插入）
+            throw new ServiceException("角色标识已存在: " + roleKey);
+        }
         return role.getId();
     }
 
@@ -123,7 +130,8 @@ public class RoleService {
             role.setRemark(dto.getRemark().trim());
         }
         roleMapper.updateById(role);
-        kickUsersOfRole(id);
+        // 事务提交后再踢下线：回滚时不应把人踢掉
+        TxAfterCommit.run(() -> kickUsersOfRole(id));
     }
 
     /**
@@ -185,7 +193,8 @@ public class RoleService {
         if (!menuIds.isEmpty()) {
             menuMapper.insertRoleMenus(roleId, menuIds);
         }
-        kickUsersOfRole(roleId);
+        // 事务提交后再踢下线：回滚时不应把人踢掉
+        TxAfterCommit.run(() -> kickUsersOfRole(roleId));
     }
 
     private boolean isCurrentUserSuperAdmin() {

@@ -1,11 +1,9 @@
 package com.example.permission.security;
 
-import com.example.permission.common.core.R;
+import com.example.permission.common.util.JsonResponseWriter;
 import com.example.permission.security.crypto.CryptoConstants;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,7 +16,6 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -46,7 +43,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
-    private final ObjectMapper objectMapper;
+    private final JsonResponseWriter jsonWriter;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -94,11 +91,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private void writeNeedChangePwdResponse(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        R<Void> body = R.fail(403, "请先修改初始密码");
-        response.getWriter().write(objectMapper.writeValueAsString(body));
+        jsonWriter.write(response, HttpServletResponse.SC_FORBIDDEN, 403, "请先修改初始密码");
     }
 
     /** 收集请求中所有可能携带 Token 的位置 */

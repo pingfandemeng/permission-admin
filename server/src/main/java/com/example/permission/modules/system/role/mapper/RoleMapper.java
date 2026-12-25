@@ -27,6 +27,9 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     /** 删除用户的角色关联 */
     int deleteUserRoles(@Param("userId") Long userId);
 
+    /** 批量删除多个用户的角色关联（用户删除用，一条 SQL） */
+    int deleteUserRolesByUserIds(@Param("userIds") List<Long> userIds);
+
     /** 角色是否还分配给了用户（删除角色前校验） */
     int countUserByRoleId(@Param("roleId") Long roleId);
 
