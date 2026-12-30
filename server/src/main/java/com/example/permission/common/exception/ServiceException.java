@@ -11,7 +11,8 @@ public class ServiceException extends RuntimeException {
 
     public ServiceException(String message) {
         super(message);
-        this.code = 500;
+        // 业务校验失败统一按 400 返回（前端只特判 401/403/429，不依赖 500）
+        this.code = 400;
     }
 
     public ServiceException(int code, String message) {

@@ -42,17 +42,11 @@ public class SecurityConfig {
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
 
-    /** 白名单：登录、验证码、国密握手、接口文档、错误页 */
+    /** 白名单：登录、验证码、国密握手、错误页。接口文档需登录后访问。 */
     private static final String[] WHITE_LIST = {
             "/auth/login",
             "/auth/captcha",
             "/crypto/**",
-            "/doc.html",
-            "/webjars/**",
-            "/swagger-resources/**",
-            "/v3/api-docs/**",
-            "/v2/api-docs/**",
-            "/swagger-ui/**",
             "/favicon.ico",
             "/error"
     };

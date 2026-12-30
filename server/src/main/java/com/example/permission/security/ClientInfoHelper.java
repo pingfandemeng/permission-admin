@@ -25,27 +25,58 @@ public class ClientInfoHelper {
     @Value("${captcha.expire-seconds:120}")
     private long captchaExpireSeconds;
 
+    /** 可信代理列表：只有来自这些地址的请求才采信 X-Forwarded-For / X-Real-IP */
+    private static volatile String TRUSTED_PROXIES = "127.0.0.1,::1,0:0:0:0:0:0:0:1";
+
+    @Value("${security.trusted-proxies:127.0.0.1,::1,0:0:0:0:0:0:0:1}")
+    public void setTrustedProxies(String trustedProxies) {
+        TRUSTED_PROXIES = trustedProxies == null ? "" : trustedProxies;
+    }
+
     public long getCaptchaExpireSeconds() {
         return captchaExpireSeconds;
     }
 
     /**
-     * 取客户端真实 IP：Nginx 反代时优先取 X-Forwarded-For 第一段
+     * 取客户端 IP：仅当请求来自可信代理时，才采信 X-Forwarded-For / X-Real-IP。
+     * XFF 取最后一段：Nginx 的 proxy_add_x_forwarded_for 会把真实客户端地址追加在末尾，
+     * 而第一段可由客户端自行伪造（会绕过按 IP 的限流）。
      */
     public static String getClientIp(javax.servlet.http.HttpServletRequest request) {
         if (request == null) {
             return "unknown";
         }
-        String ip = request.getHeader("X-Forwarded-For");
-        if (notBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {
-            int idx = ip.indexOf(',');
-            return (idx > 0 ? ip.substring(0, idx) : ip).trim();
+        String remote = request.getRemoteAddr();
+        if (!isTrustedProxy(remote)) {
+            return notBlank(remote) ? remote : "unknown";
         }
-        ip = request.getHeader("X-Real-IP");
-        if (notBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {
-            return ip.trim();
+        String xff = request.getHeader("X-Forwarded-For");
+        if (notBlank(xff)) {
+            String[] parts = xff.split(",");
+            for (int i = parts.length - 1; i >= 0; i--) {
+                String candidate = parts[i].trim();
+                if (notBlank(candidate) && !"unknown".equalsIgnoreCase(candidate)) {
+                    return candidate;
+                }
+            }
         }
-        return request.getRemoteAddr();
+        String realIp = request.getHeader("X-Real-IP");
+        if (notBlank(realIp) && !"unknown".equalsIgnoreCase(realIp.trim())) {
+            return realIp.trim();
+        }
+        return notBlank(remote) ? remote : "unknown";
+    }
+
+    private static boolean isTrustedProxy(String remote) {
+        if (!notBlank(remote)) {
+            return false;
+        }
+        for (String item : TRUSTED_PROXIES.split(",")) {
+            if (remote.equals(item.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String getBrowser(String userAgent) {

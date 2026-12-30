@@ -180,7 +180,6 @@ public class AuthService {
         loginUser.setUserId(user.getId());
         loginUser.setUsername(user.getUsername());
         loginUser.setNickname(user.getNickname());
-        loginUser.setPassword(user.getPassword());
         loginUser.setStatus(user.getStatus());
         loginUser.setNeedChangePwd(needChangePwd(user));
 

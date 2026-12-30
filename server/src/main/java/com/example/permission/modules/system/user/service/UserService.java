@@ -19,6 +19,7 @@ import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.system.user.vo.UserVO;
 import com.example.permission.security.LoginUser;
+import com.example.permission.security.SecurityService;
 import com.example.permission.security.SecurityUtils;
 import com.example.permission.security.TokenService;
 import com.example.permission.modules.system.config.service.ConfigService;
@@ -55,6 +56,7 @@ public class UserService {
     private final RoleMapper roleMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final SecurityService securityService;
     private final PasswordPolicyService passwordPolicyService;
     private final StringRedisTemplate stringRedisTemplate;
     private final ConfigService configService;
@@ -150,14 +152,20 @@ public class UserService {
         }
         userMapper.updateById(user);
 
-        if (dto.getRoleIds() != null && !Constants.SUPER_ADMIN_ID.equals(id)) {
-            List<Long> newRoleIds = dto.getRoleIds().stream()
-                    .filter(Objects::nonNull).distinct().collect(Collectors.toList());
-            Set<Long> currentRoleIds = new HashSet<>(roleMapper.selectRoleIdsByUserId(id));
-            if (!currentRoleIds.equals(new HashSet<>(newRoleIds))) {
-                saveRoles(id, dto.getRoleIds());
-                // 事务提交后再踢下线：回滚时不应把人踢掉
-                TxAfterCommit.run(() -> tokenService.kickOutUser(id));
+        if (dto.getRoleIds() != null) {
+            // 修改角色需要独立的 assignRole 权限，避免仅有 edit 权限的用户借编辑接口提权
+            if (!securityService.hasPermi("system:user:assignRole")) {
+                throw new ServiceException(403, "无权限分配角色");
+            }
+            if (!Constants.SUPER_ADMIN_ID.equals(id)) {
+                List<Long> newRoleIds = dto.getRoleIds().stream()
+                        .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+                Set<Long> currentRoleIds = new HashSet<>(roleMapper.selectRoleIdsByUserId(id));
+                if (!currentRoleIds.equals(new HashSet<>(newRoleIds))) {
+                    saveRoles(id, dto.getRoleIds());
+                    // 事务提交后再踢下线：回滚时不应把人踢掉
+                    TxAfterCommit.run(() -> tokenService.kickOutUser(id));
+                }
             }
         }
     }

@@ -13,6 +13,9 @@
       <span>{{ tip || '为了账号安全，首次登录（或密码被重置后）必须修改密码后才能继续使用系统。' }}</span>
     </div>
     <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" style="margin-top: 16px">
+      <el-form-item v-if="!currentPassword" label="原密码" prop="oldPassword">
+        <el-input v-model="form.oldPassword" type="password" show-password placeholder="请输入当前密码" />
+      </el-form-item>
       <el-form-item label="新密码" prop="newPassword">
         <el-input v-model="form.newPassword" type="password" show-password placeholder="6~64位，需满足密码策略" />
       </el-form-item>
@@ -46,9 +49,10 @@ const router = useRouter()
 const userStore = useUserStore()
 const submitting = ref(false)
 const formRef = ref()
-const form = reactive({ newPassword: '', confirmPassword: '' })
+const form = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
 
 const rules = {
+  oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
     { min: 6, max: 64, message: '密码长度需在 6~64 位之间', trigger: 'blur' }
@@ -73,9 +77,9 @@ async function submit() {
   }
   submitting.value = true
   try {
-    // 强制改密时用户尚未输入原密码：沿用本次登录输入的密码（由登录流程保存在内存中）
+    // 刚登录时沿用登录密码（保存在内存中）；刷新后拿不到，则要求用户手动输入原密码
     await updatePassword({
-      oldPassword: props.currentPassword,
+      oldPassword: props.currentPassword || form.oldPassword,
       newPassword: form.newPassword
     })
     ElMessage.success('密码修改成功，请重新登录')

@@ -112,7 +112,7 @@
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" placeholder="请输入手机号" />
         </el-form-item>
-        <el-form-item label="角色" prop="roleIds">
+        <el-form-item v-if="!dialog.isEdit || userStore.hasPerm('system:user:assignRole')" label="角色" prop="roleIds">
           <el-select v-model="form.roleIds" multiple placeholder="选择角色" style="width: 100%">
             <el-option v-for="r in roleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
           </el-select>
@@ -271,13 +271,17 @@ async function submitForm() {
   submitting.value = true
   try {
     if (dialog.isEdit) {
-      await updateUser(dialog.id, {
+      const payload = {
         nickname: form.nickname,
         email: form.email,
         phone: form.phone,
-        remark: form.remark,
-        roleIds: form.roleIds
-      })
+        remark: form.remark
+      }
+      // 无分配角色权限时不提交 roleIds，避免被后端 403 拒绝
+      if (userStore.hasPerm('system:user:assignRole')) {
+        payload.roleIds = form.roleIds
+      }
+      await updateUser(dialog.id, payload)
       ElMessage.success('修改成功')
     } else {
       await addUser({
@@ -345,11 +349,13 @@ async function onStatusChange(row, status) {
   }
 }
 
-function openAssign(row) {
+async function openAssign(row) {
   assign.id = row.id
   assign.username = row.username
   assign.roleIds = []
   assign.visible = true
+  const data = await getUser(row.id)
+  assign.roleIds = data.roleIds || []
 }
 
 async function submitAssign() {
