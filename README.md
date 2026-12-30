@@ -66,6 +66,9 @@ server {
     proxy_pass http://127.0.0.1:8080/api/;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Real-IP $remote_addr;
+    # 后端只在请求来自 security.trusted-proxies 时采信 X-Forwarded-For，并取末尾地址
+    # （proxy_add_x_forwarded_for 会把代理看到的真实客户端追加在末尾，客户端自行伪造的第一段不会被采信）。
+    # 若希望完全以代理看到的地址为准，可改为：proxy_set_header X-Forwarded-For $remote_addr;
   }
 }
 ```

@@ -37,10 +37,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
-    /** 标记为需要强制改密的用户仅允许访问这些路径 */
+    /** 标记为需要强制改密的用户仅允许访问这些路径（只放行查看本人信息、改密、登出） */
     private static final Set<String> PWD_CHANGE_ALLOWED_PATHS = new HashSet<>(Arrays.asList(
             "/auth/me", "/auth/logout", "/auth/login", "/auth/captcha",
-            "/system/profile", "/system/profile/password", "/error"));
+            "/system/profile/password", "/error"));
 
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
