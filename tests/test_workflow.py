@@ -164,6 +164,62 @@ def main():
     else:
         ok(False, "拒绝用例未找到待办")
 
+    print("== 权限：列表权限不能看详情，发起范围外不能读 start-form ==")
+    list_role_key = "wf_list_" + stamp
+    http("POST", "/system/roles", {
+        "roleName": "仅实例列表", "roleKey": list_role_key, "sort": 20, "status": 0
+    }, token=admin)
+    list_roles = http("GET", "/system/roles?pageNum=1&pageSize=20&roleKey=" + list_role_key, token=admin)
+    list_role_id = (((list_roles.get("data") or {}).get("rows")) or [{}])[0].get("id")
+    # 30 是流程管理目录，34 是流程实例菜单，权限为 workflow:instance:list
+    assigned = http("PUT", "/system/roles/%s/menus" % list_role_id, {"menuIds": [30, 34]}, token=admin)
+    ok(assigned.get("code") == 200, "给测试角色只分配实例列表权限: %s" % assigned.get("msg"))
+
+    viewer = "wf_view_" + stamp
+    ensure_user(admin, viewer, "列表查看人", [list_role_id])
+    view_token = ready_token(viewer, "Test@12345")
+    listed = http("GET", "/workflow/admin/instances?pageNum=1&pageSize=5", token=view_token)
+    ok(listed.get("code") == 200, "仅有列表权限可以看实例列表")
+    rows = ((listed.get("data") or {}).get("rows")) or []
+    leaked = [row for row in rows if row.get("formData")]
+    ok(not leaked, "实例列表不返回表单数据")
+
+    detail = http("GET", "/workflow/instances/%s" % instance_id, token=view_token)
+    ok(detail.get("code") == 403, "仅有列表权限不能看他人申请详情: %s" % detail.get("msg"))
+
+    admin_detail = http("GET", "/workflow/instances/%s" % instance_id, token=admin)
+    ok(admin_detail.get("code") == 200 and ((admin_detail.get("data") or {}).get("formData") or {}).get("reason"),
+       "具备详情权限的管理员仍可查看表单")
+
+    scope_key = "wf_scope_" + stamp
+    created_def = http("POST", "/workflow/admin/definitions", {
+        "categoryId": 1,
+        "processName": "范围测试流程",
+        "processKey": scope_key,
+        "formType": 2,
+        "formId": 1,
+        "businessType": "ROLE_APPLY",
+        "startScope": 2,
+        "startScopeConfig": {"scope": 2, "userIds": [1]},
+        "draftConfig": {"nodes": [
+            {"id": "start", "type": "start", "name": "发起", "next": "approve1"},
+            {"id": "approve1", "type": "approve", "name": "审批", "assigneeType": "user", "assigneeIds": [1], "approvalMode": "or", "next": "end"},
+            {"id": "end", "type": "end", "name": "结束"}
+        ]},
+        "advancedConfig": {"forbidSelfApprove": True},
+        "status": 0
+    }, token=admin)
+    ok(created_def.get("code") == 200, "创建限定发起范围的流程: %s" % created_def.get("msg"))
+    def_id = created_def.get("data")
+    published = http("POST", "/workflow/admin/definitions/%s/publish" % def_id, {"versionDesc": "范围测试"}, token=admin)
+    ok(published.get("code") == 200, "发布范围测试流程")
+    denied_form = http("GET", "/workflow/definitions/%s/start-form" % def_id, token=app_token)
+    ok(denied_form.get("code") == 403, "不在发起范围内不能读取 start-form: %s" % denied_form.get("msg"))
+    allowed_form = http("GET", "/workflow/definitions/%s/start-form" % def_id, token=admin)
+    form_data = allowed_form.get("data") or {}
+    ok(allowed_form.get("code") == 200 and form_data.get("draftConfig"), "范围内用户可以读取表单快照")
+    ok(not form_data.get("advancedConfig"), "start-form 不返回高级配置")
+
     print("failed:", ok.failed)
     return 1 if ok.failed else 0
 

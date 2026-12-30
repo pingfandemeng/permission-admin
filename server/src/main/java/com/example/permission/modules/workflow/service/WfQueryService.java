@@ -71,12 +71,20 @@ public class WfQueryService {
     }
 
     public WfDefinition startForm(Long definitionId) {
+        LoginUser login = requireLogin();
         WfDefinition definition = definitionMapper.selectById(definitionId);
-        if (definition == null || definition.getCurrentVersionId() == null) {
+        if (definition == null || definition.getCurrentVersionId() == null
+                || !Constants.STATUS_NORMAL.equals(definition.getStatus())) {
             throw new ServiceException("流程不可发起");
         }
         WfDefinitionVersion version = versionMapper.selectById(definition.getCurrentVersionId());
-        definition.setDraftConfig(version == null ? null : version.getFormSnapshot());
+        if (version == null || !canStart(version, login)) {
+            throw new ServiceException(403, "你不在该流程的发起范围内");
+        }
+        definition.setDraftConfig(version.getFormSnapshot());
+        definition.setAdvancedConfig(null);
+        definition.setManagerConfig(null);
+        definition.setStartScopeConfig(null);
         return definition;
     }
 
@@ -129,7 +137,14 @@ public class WfQueryService {
             wrapper.eq(WfInstance::getProcessKey, query.getProcessKey().trim());
         }
         wrapper.orderByDesc(WfInstance::getId);
-        return PageResult.of(instanceMapper.selectPage(new Page<WfInstance>(query.getPageNum(), query.getPageSize()), wrapper));
+        Page<WfInstance> page = instanceMapper.selectPage(new Page<WfInstance>(query.getPageNum(), query.getPageSize()), wrapper);
+        if (page.getRecords() != null) {
+            for (WfInstance instance : page.getRecords()) {
+                instance.setFormData(null);
+                instance.setExtData(null);
+            }
+        }
+        return PageResult.of(page);
     }
 
     public PageResult<WfCc> ccMine(WfPageQuery query) {
@@ -303,7 +318,7 @@ public class WfQueryService {
 
     private boolean canView(WfInstance instance, LoginUser login) {
         if (login.getPermissions() != null && (login.getPermissions().contains(Constants.ALL_PERMISSION)
-                || login.getPermissions().contains("workflow:instance:list"))) {
+                || login.getPermissions().contains("workflow:instance:query"))) {
             return true;
         }
         if (login.getUserId().equals(instance.getStarterId())) {

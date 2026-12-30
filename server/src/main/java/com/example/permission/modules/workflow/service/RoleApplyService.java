@@ -191,6 +191,11 @@ public class RoleApplyService {
             if (other != null && other > 0) {
                 continue;
             }
+            java.time.LocalDateTime boundAt = supportMapper.selectUserRoleCreateTime(grant.getUserId(), grant.getRoleId());
+            if (boundAt != null && grant.getGrantTime() != null && boundAt.isAfter(grant.getGrantTime())) {
+                // 授权之后角色关联被重新写入，视为另有授权来源，到期不回收
+                continue;
+            }
             supportMapper.deleteUserRole(grant.getUserId(), grant.getRoleId());
             final Long userId = grant.getUserId();
             TxAfterCommit.run(new Runnable() {
