@@ -10,6 +10,7 @@ permission-admin/
 ├── docs/设计文档.md            # 架构/库表/接口清单
 ├── sql/permission_admin.sql   # 初始化脚本（V1：7 张表 + 初始数据）
 ├── sql/migrations/V2__feature_round2.sql  # 增量升级脚本（字典/参数/公告/在线会话/新权限点，可重复执行）
+├── sql/migrations/V5__workflow.sql        # 工作流表、菜单与角色申请种子流程
 ├── tests/test_round2.py       # 第二轮功能 API 冒烟测试
 ├── server/                    # 后端 Maven 工程
 ├── web/                       # 前端 Vite 工程
@@ -23,6 +24,8 @@ permission-admin/
 mysql -uroot -p < sql/permission_admin.sql
 # 增量升级（第二期功能，已有库也要执行）
 mysql -uroot -p < sql/migrations/V2__feature_round2.sql
+# 工作流（已有库也要执行）
+mysql -uroot -p < sql/migrations/V5__workflow.sql
 
 # Redis 6/7：默认 127.0.0.1:6379，无密码即可
 redis-server --daemonize yes
@@ -131,10 +134,17 @@ server {
 - **系统管理**：字典管理（类型/数据两级，类型编码变更同步数据，重复值校验）、参数配置（内置参数不可删，改后刷新缓存已即时生效）、通知公告（管理端 CRUD + 用户端「我的公告」、未读角标、标记已读/全部已读）
 - **日志**：登录日志拆分为独立页面（权限点 `system:loginlog:list/remove`）；日志定时清理任务每天 02:00 按 `sys.log.retentionDays` 删除过期操作/登录日志
 
+**工作流**
+- 工作台：发起审批、我的待办、我的已办、我发起的、抄送我的
+- 流程管理：分类、表单、流程定义（草稿/发布/版本快照）、流程实例与终止
+- 审批能力：指定用户/角色、或签/会签/依次审批、条件分支、撤回、拒绝
+- 首个业务：角色权限申请。审批通过后**追加**角色，不覆盖已有角色；超级管理员角色不可申请；申请人不能自审
+
 ## 7. 验证
 
 ```bash
 python3 tests/test_round2.py              # 需要后端已启动在 127.0.0.1:8080，且本机有 redis-cli（明文 API 回归，建议 CRYPTO_MODE=optional 时跑）
+python3 tests/test_workflow.py            # 工作流：发起、审批、追加授权、拒绝、越权拦截
 cd server && mvn -q -Dtest=CryptoVectorTest test   # 后端国密固定向量单测（7 项）
 cd web && pnpm test:crypto                # 前端国密契约测试（10 项，固定向量）
 cd web && SIGN_PUB=<服务端签名公钥hex> node tests/crypto.e2e.mjs  # enforce 模式端到端（22 项：握手/加密登录/Token 加密/错误码/重放/重试）
@@ -144,4 +154,4 @@ cd web && SIGN_PUB=<服务端签名公钥hex> node tests/crypto.e2e.mjs  # enfor
 ## 8. 本期边界
 
 已做：见上。
-未做（后续可扩展）：部门/岗位、数据权限、多租户、ABAC 策略引擎、用户导入导出。
+未做（后续可扩展）：部门/岗位、数据权限、多租户、ABAC 策略引擎、用户导入导出、动态表单设计器、转办/加签/委托。

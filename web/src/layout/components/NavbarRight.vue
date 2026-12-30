@@ -6,6 +6,11 @@
       </el-icon>
     </el-tooltip>
 
+    <!-- 待办 -->
+    <el-badge :value="todoCount" :hidden="!todoCount" :max="99" class="notice-badge">
+      <el-icon class="toolbar-icon" @click="goTodo"><Checked /></el-icon>
+    </el-badge>
+
     <!-- 通知公告铃铛 -->
     <el-badge :value="unreadCount" :hidden="!unreadCount" :max="99" class="notice-badge">
       <el-icon class="toolbar-icon" @click="openNoticeDrawer"><Bell /></el-icon>
@@ -56,7 +61,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, Bell, FullScreen } from '@element-plus/icons-vue'
+import { ArrowDown, Bell, Checked, FullScreen } from '@element-plus/icons-vue'
+import { wfSummary } from '@/api/workflow'
 import { useUserStore } from '@/store/user'
 import { logout } from '@/api/auth'
 import { resetDynamicRoutes } from '@/router'
@@ -67,6 +73,7 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const unreadCount = ref(0)
+const todoCount = ref(0)
 const drawer = reactive({ visible: false, list: [] })
 
 const avatarText = computed(() => {
@@ -80,6 +87,16 @@ async function loadUnreadCount() {
   } catch {
     // 忽略公告接口异常
   }
+  try {
+    const summary = await wfSummary()
+    todoCount.value = summary?.todoCount || 0
+  } catch {
+    todoCount.value = 0
+  }
+}
+
+function goTodo() {
+  router.push('/workbench/todo')
 }
 
 async function loadMyNotices() {
