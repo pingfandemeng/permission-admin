@@ -9,6 +9,7 @@ import com.example.permission.common.exception.ServiceException;
 import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.modules.system.role.entity.SysRole;
 import com.example.permission.modules.system.role.vo.UserRoleNameVO;
+import com.example.permission.modules.system.menu.mapper.MenuMapper;
 import com.example.permission.modules.system.role.mapper.RoleMapper;
 import com.example.permission.modules.system.user.dto.AssignRoleDTO;
 import com.example.permission.modules.system.user.dto.ResetPasswordDTO;
@@ -54,6 +55,7 @@ public class UserService {
 
     private final UserMapper userMapper;
     private final RoleMapper roleMapper;
+    private final MenuMapper menuMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final SecurityService securityService;
@@ -140,6 +142,7 @@ public class UserService {
     @Transactional(rollbackFor = Exception.class)
     public void update(Long id, UserUpdateDTO dto) {
         SysUser user = requireUser(id);
+        rejectIfCannotManageSuperAdmin(user);
         user.setNickname(dto.getNickname().trim());
         if (dto.getEmail() != null) {
             user.setEmail(dto.getEmail().trim());
@@ -352,6 +355,10 @@ public class UserService {
             if (hasSuperAdminRole && !isCurrentUserSuperAdmin()) {
                 throw new ServiceException("无权分配超级管理员角色");
             }
+            // 非超管只能授出自己已拥有的权限，避免借新增或分配角色制造更高权限账号
+            if (!isCurrentUserSuperAdmin()) {
+                rejectRolesBeyondOwnPermissions(roles);
+            }
         }
         roleMapper.deleteUserRoles(userId);
         if (!distinct.isEmpty()) {
@@ -368,6 +375,33 @@ public class UserService {
             return true;
         }
         return loginUser.getRoles() != null && loginUser.getRoles().contains(Constants.ROLE_ADMIN);
+    }
+
+    private void rejectIfCannotManageSuperAdmin(SysUser user) {
+        if ((isSuperAdminAccount(user) || hasAdminRole(user.getId())) && !isCurrentUserSuperAdmin()) {
+            throw new ServiceException(403, "无权修改超级管理员");
+        }
+    }
+
+    private void rejectRolesBeyondOwnPermissions(List<SysRole> roles) {
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        Set<String> ownPerms = loginUser == null || loginUser.getPermissions() == null
+                ? Collections.emptySet()
+                : new HashSet<>(loginUser.getPermissions());
+        if (ownPerms.contains(Constants.ALL_PERMISSION)) {
+            return;
+        }
+        for (SysRole role : roles) {
+            List<String> rolePerms = menuMapper.selectPermsByRoleId(role.getId());
+            if (rolePerms == null) {
+                continue;
+            }
+            for (String perm : rolePerms) {
+                if (perm != null && !perm.trim().isEmpty() && !ownPerms.contains(perm.trim())) {
+                    throw new ServiceException(403, "无权分配超出自身权限范围的角色");
+                }
+            }
+        }
     }
 
     private boolean hasAdminRole(Long userId) {

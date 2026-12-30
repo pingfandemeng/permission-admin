@@ -70,8 +70,9 @@ public class RoleService {
         wrapper.eq(SysRole::getStatus, Constants.STATUS_NORMAL)
                 .orderByAsc(SysRole::getSort).orderByAsc(SysRole::getId);
         boolean superAdmin = isCurrentUserSuperAdmin();
+        Set<String> ownPerms = currentPermissions();
         return roleMapper.selectList(wrapper).stream()
-                .filter(role -> superAdmin || !Constants.ROLE_ADMIN.equals(role.getRoleKey()))
+                .filter(role -> superAdmin || canGrantRole(role, ownPerms))
                 .map(this::toVO)
                 .collect(Collectors.toList());
     }
@@ -215,6 +216,25 @@ public class RoleService {
             return true;
         }
         return loginUser.getRoles() != null && loginUser.getRoles().contains(Constants.ROLE_ADMIN);
+    }
+
+    private boolean canGrantRole(SysRole role, Set<String> ownPerms) {
+        if (Constants.ROLE_ADMIN.equals(role.getRoleKey())) {
+            return false;
+        }
+        if (ownPerms.contains(Constants.ALL_PERMISSION)) {
+            return true;
+        }
+        List<String> rolePerms = menuMapper.selectPermsByRoleId(role.getId());
+        if (rolePerms == null) {
+            return true;
+        }
+        for (String perm : rolePerms) {
+            if (perm != null && !perm.trim().isEmpty() && !ownPerms.contains(perm.trim())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private Set<String> currentPermissions() {

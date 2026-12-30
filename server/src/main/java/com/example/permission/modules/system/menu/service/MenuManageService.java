@@ -7,9 +7,14 @@ import com.example.permission.modules.system.menu.dto.MenuDTO;
 import com.example.permission.modules.system.menu.entity.SysMenu;
 import com.example.permission.modules.system.menu.mapper.MenuMapper;
 import com.example.permission.modules.system.menu.mapper.MenuQueryHelper;
+import com.example.permission.modules.system.role.mapper.RoleMapper;
+import com.example.permission.common.util.TxAfterCommit;
+import com.example.permission.security.TokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 /**
  * 菜单管理业务（增删改查 + 按类型校验）
@@ -20,6 +25,8 @@ public class MenuManageService {
 
     private final MenuMapper menuMapper;
     private final MenuQueryHelper menuQueryHelper;
+    private final RoleMapper roleMapper;
+    private final TokenService tokenService;
 
     public SysMenu detail(Long id) {
         SysMenu menu = menuMapper.selectById(id);
@@ -47,6 +54,24 @@ public class MenuManageService {
         }
         apply(menu, dto);
         menuMapper.updateById(menu);
+        // 权限标识变化后，旧会话里仍是登录时的权限，提交后再踢掉受影响用户
+        TxAfterCommit.run(() -> kickUsersByMenuId(id));
+    }
+
+    private void kickUsersByMenuId(Long menuId) {
+        List<Long> roleIds = menuMapper.selectRoleIdsByMenuId(menuId);
+        if (roleIds == null) {
+            return;
+        }
+        for (Long roleId : roleIds) {
+            List<Long> userIds = roleMapper.selectUserIdsByRoleId(roleId);
+            if (userIds == null) {
+                continue;
+            }
+            for (Long userId : userIds) {
+                tokenService.kickOutUser(userId);
+            }
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)

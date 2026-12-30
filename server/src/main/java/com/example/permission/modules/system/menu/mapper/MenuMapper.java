@@ -34,6 +34,16 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     List<Long> selectMenuIdsByRoleId(@Param("roleId") Long roleId);
 
     /**
+     * 查询某角色拥有的权限标识
+     */
+    List<String> selectPermsByRoleId(@Param("roleId") Long roleId);
+
+    /**
+     * 查询授权了某菜单的角色ID
+     */
+    List<Long> selectRoleIdsByMenuId(@Param("menuId") Long menuId);
+
+    /**
      * 删除角色-菜单关联（授权前清理）
      */
     int deleteRoleMenus(@Param("roleId") Long roleId);

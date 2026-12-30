@@ -3,6 +3,7 @@ package com.example.permission.modules.system.user.service;
 import com.example.permission.common.exception.ServiceException;
 import com.example.permission.modules.system.config.service.ConfigService;
 import com.example.permission.modules.system.role.entity.SysRole;
+import com.example.permission.modules.system.menu.mapper.MenuMapper;
 import com.example.permission.modules.system.role.mapper.RoleMapper;
 import com.example.permission.modules.system.user.dto.ResetPasswordDTO;
 import com.example.permission.modules.system.user.entity.SysUser;
@@ -43,6 +44,7 @@ class UserServiceResetPasswordTest {
         userService = new UserService(
                 userMapper,
                 roleMapper,
+                mock(MenuMapper.class),
                 passwordEncoder,
                 mock(TokenService.class),
                 mock(SecurityService.class),

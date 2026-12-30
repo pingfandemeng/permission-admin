@@ -48,6 +48,7 @@ public class DictController {
     }
 
     @Operation(summary = "字典类型下拉选项")
+    @PreAuthorize("@ss.hasPermi('system:dict:list')")
     @GetMapping("/dict-types/options")
     public R<List<SysDictType>> typeOptions() {
         return R.ok(dictService.typeOptions());

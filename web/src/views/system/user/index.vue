@@ -72,7 +72,7 @@
       </el-table-column>
       <el-table-column label="操作" width="330" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" v-permission="'system:user:edit'" @click="openEdit(row)">修改</el-button>
+          <el-button v-if="canManageUser(row)" link type="primary" v-permission="'system:user:edit'" @click="openEdit(row)">修改</el-button>
           <el-button v-if="row.locked" link type="success" v-permission="'system:user:unlock'" @click="onUnlock(row)">解锁</el-button>
           <el-button link type="primary" v-permission="'system:user:assignRole'" @click="openAssign(row)">分配角色</el-button>
           <el-button
@@ -402,10 +402,14 @@ async function submitReset() {
   }
 }
 
-function canResetPassword(row) {
+function canManageUser(row) {
   const targetIsAdmin = row.id === 1 || row.username === 'admin' || (row.roleNames || []).includes('超级管理员')
   if (!targetIsAdmin) return true
   return userStore.roles.includes('admin') || userStore.userInfo?.id === 1
+}
+
+function canResetPassword(row) {
+  return canManageUser(row)
 }
 
 async function loadRoleOptions() {

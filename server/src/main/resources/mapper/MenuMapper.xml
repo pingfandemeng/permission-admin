@@ -53,6 +53,24 @@
         WHERE role_id = #{roleId}
     </select>
 
+    <!-- 角色拥有的权限标识 -->
+    <select id="selectPermsByRoleId" resultType="java.lang.String">
+        SELECT DISTINCT m.perms
+        FROM sys_menu m
+                 INNER JOIN sys_role_menu rm ON rm.menu_id = m.id
+        WHERE rm.role_id = #{roleId}
+          AND m.deleted = 0
+          AND m.perms IS NOT NULL
+          AND m.perms &lt;&gt; ''
+    </select>
+
+    <!-- 授权了某菜单的角色 -->
+    <select id="selectRoleIdsByMenuId" resultType="java.lang.Long">
+        SELECT DISTINCT role_id
+        FROM sys_role_menu
+        WHERE menu_id = #{menuId}
+    </select>
+
     <delete id="deleteRoleMenus">
         DELETE FROM sys_role_menu WHERE role_id = #{roleId}
     </delete>
