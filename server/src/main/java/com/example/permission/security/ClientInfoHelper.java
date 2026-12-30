@@ -49,8 +49,14 @@ public class ClientInfoHelper {
         }
         String ip = request.getHeader("X-Forwarded-For");
         if (notBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {
-            int idx = ip.indexOf(',');
-            return (idx > 0 ? ip.substring(0, idx) : ip).trim();
+            // Nginx proxy_add_x_forwarded_for 会把真实客户端追加在末尾，前面的地址可能是客户端伪造的
+            String[] parts = ip.split(",");
+            for (int i = parts.length - 1; i >= 0; i--) {
+                String candidate = parts[i].trim();
+                if (notBlank(candidate) && !"unknown".equalsIgnoreCase(candidate)) {
+                    return candidate;
+                }
+            }
         }
         ip = request.getHeader("X-Real-IP");
         if (notBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {

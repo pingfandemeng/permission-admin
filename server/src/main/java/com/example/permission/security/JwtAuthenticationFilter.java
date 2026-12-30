@@ -1,7 +1,10 @@
 package com.example.permission.security;
 
+import com.example.permission.common.core.R;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -14,6 +17,7 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,6 +37,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
+    private final ObjectMapper objectMapper;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -53,6 +58,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
+            // 强制改密标记在登录时写入 Redis 会话，这里直接读取，不再查库
+            if (Boolean.TRUE.equals(loginUser.getNeedChangePwd()) && !allowedBeforePasswordChange(request)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                response.getWriter().write(objectMapper.writeValueAsString(R.fail(403, "请先修改初始密码")));
+                SecurityContextHolder.clearContext();
+                return;
+            }
             break;
         }
         try {
@@ -61,6 +75,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 清除上下文，防止线程复用导致的身份串号
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private boolean allowedBeforePasswordChange(HttpServletRequest request) {
+        String path = request.getServletPath();
+        String method = request.getMethod();
+        if ("GET".equalsIgnoreCase(method) && "/auth/me".equals(path)) {
+            return true;
+        }
+        if ("POST".equalsIgnoreCase(method) && "/auth/logout".equals(path)) {
+            return true;
+        }
+        return "PUT".equalsIgnoreCase(method) && "/system/profile/password".equals(path);
     }
 
     /** 收集请求中所有可能携带 Token 的位置 */

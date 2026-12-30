@@ -1,7 +1,6 @@
 package com.example.permission.config;
 
 import com.example.permission.security.JwtAuthenticationFilter;
-import com.example.permission.security.NeedChangePwdFilter;
 import com.example.permission.security.RestAccessDeniedHandler;
 import com.example.permission.security.RestAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +31,6 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final NeedChangePwdFilter needChangePwdFilter;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
 
@@ -73,8 +71,7 @@ public class SecurityConfig {
                 .antMatchers(WHITE_LIST).permitAll()
                 .anyRequest().authenticated()
                 .and()
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterAfter(needChangePwdFilter, JwtAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

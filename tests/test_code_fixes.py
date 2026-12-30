@@ -3,6 +3,8 @@
 """代码问题回归：强制改密拦截、分配角色权限、业务错误码、会话与文档访问。"""
 import base64
 import json
+import os
+import socket
 import subprocess
 import sys
 import time
@@ -10,7 +12,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = "http://127.0.0.1:8080/api"
+BASE = os.environ.get("API_BASE", "http://127.0.0.1:8080/api")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
 def redis_get(key):
@@ -57,6 +60,20 @@ def login(username, password):
     return http("POST", "/auth/login", {
         "username": username, "password": password, "code": code, "uuid": d.get("uuid", "")
     })
+
+
+def non_loopback_ip():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        sock.close()
+    if not ip or ip.startswith("127."):
+        return None
+    return ip
 
 
 def ok(cond, msg):
@@ -165,25 +182,43 @@ def main():
 
     print("== 7. 验证码有效期跟随配置 ==")
     expire = 120
-    with open("/agent/repos/permission-admin/server/src/main/resources/application.yml", encoding="utf-8") as f:
+    yml = os.path.join(ROOT, "server", "src", "main", "resources", "application.yml")
+    with open(yml, encoding="utf-8") as f:
         for line in f:
-            if "expire-seconds:" in line and "JWT" not in line:
-                expire = int(line.split(":", 1)[1].strip())
+            stripped = line.strip()
+            if stripped.startswith("expire-seconds:") and "JWT" not in stripped:
+                expire = int(stripped.split(":", 1)[1].strip())
                 break
     cap = http("GET", "/auth/captcha")
     uuid = cap["data"]["uuid"]
     ttl = redis_ttl("captcha:" + uuid)
     ok(1 <= ttl <= expire, f"验证码 TTL={ttl}，配置 expire-seconds={expire}")
 
-    print("== 8. 非可信来源不能伪造客户端 IP ==")
+    print("== 8. 伪造的 X-Forwarded-For 不能绕过限流 ==")
     subprocess.call("redis-cli --scan --pattern 'rate:limit:*' | xargs -r redis-cli del > /dev/null", shell=True)
+    # 本机请求来自可信回环地址，模拟 Nginx 追加模式：前面是伪造 IP，末尾才是代理看到的地址
     spoofed = "203.0.113.9"
-    http("GET", "/auth/captcha", headers={"X-Forwarded-For": spoofed},
-         base="http://172.30.0.2:8080/api")
+    real = "198.51.100.7"
+    http("GET", "/auth/captcha", headers={"X-Forwarded-For": spoofed + ", " + real})
     spoof_key = redis_get("rate:limit:captcha:" + spoofed)
-    real_key = redis_get("rate:limit:captcha:172.30.0.2")
+    real_key = redis_get("rate:limit:captcha:" + real)
     ok(spoof_key in ("", "(nil)"), f"伪造 IP 未计入限流: {spoof_key}")
-    ok(real_key not in ("", "(nil)"), f"真实来源 IP 计入限流: {real_key}")
+    ok(real_key not in ("", "(nil)"), f"XFF 末尾的真实地址计入限流: {real_key}")
+
+    remote = non_loopback_ip()
+    if remote:
+        subprocess.call("redis-cli --scan --pattern 'rate:limit:*' | xargs -r redis-cli del > /dev/null", shell=True)
+        host_base = "http://%s:8080/api" % remote
+        try:
+            http("GET", "/auth/captcha", headers={"X-Forwarded-For": spoofed}, base=host_base)
+            spoof_key = redis_get("rate:limit:captcha:" + spoofed)
+            peer_key = redis_get("rate:limit:captcha:" + remote)
+            ok(spoof_key in ("", "(nil)"), f"非可信来源伪造 IP 未计入限流: {spoof_key}")
+            ok(peer_key not in ("", "(nil)"), f"非可信来源按连接地址计数: {peer_key}")
+        except Exception as e:
+            ok(False, f"非回环地址访问后端失败: {e}")
+    else:
+        print("  跳过非回环地址检查：当前环境没有可用的非回环 IPv4")
 
     print()
     if ok.failed:
