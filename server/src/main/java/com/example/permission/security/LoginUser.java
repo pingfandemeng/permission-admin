@@ -29,8 +29,12 @@ public class LoginUser implements UserDetails, Serializable {
     private String username;
     /** 昵称 */
     private String nickname;
-    /** 密码（BCrypt，已校验后仅用于 UserDetails 契约） */
+    /** 密码不写入 Redis 会话，仅满足 UserDetails 契约 */
+    @JsonIgnore
     private String password;
+
+    /** 是否必须先修改初始密码 */
+    private Boolean needChangePwd = false;
     /** 账号状态：0 正常，1 停用 */
     private Integer status;
     /** 角色标识集合，如 [admin] */
@@ -51,6 +55,7 @@ public class LoginUser implements UserDetails, Serializable {
                 .collect(Collectors.toList());
     }
 
+    @JsonIgnore
     @Override
     public String getPassword() {
         return password;

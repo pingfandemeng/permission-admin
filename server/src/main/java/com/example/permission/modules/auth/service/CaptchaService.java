@@ -37,7 +37,7 @@ public class CaptchaService {
         String text = defaultKaptcha.createText();
         BufferedImage image = defaultKaptcha.createImage(text);
         stringRedisTemplate.opsForValue().set(CacheKeys.CAPTCHA + uuid, text,
-                captchaConfig.isEnabled() ? 120 : 60, TimeUnit.SECONDS);
+                captchaConfig.getExpireSeconds(), TimeUnit.SECONDS);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             ImageIO.write(image, "jpg", out);
             vo.setUuid(uuid);

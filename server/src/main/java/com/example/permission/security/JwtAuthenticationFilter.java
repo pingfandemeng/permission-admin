@@ -22,7 +22,7 @@ import java.util.List;
  * 注意：这里不直接返回 401，只有真正访问受保护接口时才由 EntryPoint 返回 401，
  * 这样白名单和 @PreAuthorize 的行为才一致。
  *
- * 兼容性：部分网关会覆盖/剥离 Authorization 头，因此按「Authorization → X-Token → Cookie(pm_token) → 查询参数 _t」
+ * 兼容性：部分网关会覆盖/剥离 Authorization 头，因此按「Authorization → X-Token → Cookie(pm_token)」
  * 收集所有候选 Token，逐个校验，取第一个有效的。
  */
 @Component
@@ -75,7 +75,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         }
-        addCandidate(candidates, request.getParameter("_t"), false);
         return candidates;
     }
 

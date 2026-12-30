@@ -25,16 +25,27 @@ public class ClientInfoHelper {
     @Value("${captcha.expire-seconds:120}")
     private long captchaExpireSeconds;
 
+    @Value("${security.trusted-proxies:127.0.0.1,::1,0:0:0:0:0:0:0:1}")
+    public void setTrustedProxies(String trustedProxies) {
+        TRUSTED_PROXIES = trustedProxies == null ? "" : trustedProxies;
+    }
+
+    private static volatile String TRUSTED_PROXIES = "127.0.0.1,::1,0:0:0:0:0:0:0:1";
+
     public long getCaptchaExpireSeconds() {
         return captchaExpireSeconds;
     }
 
     /**
-     * 取客户端真实 IP：Nginx 反代时优先取 X-Forwarded-For 第一段
+     * 取客户端 IP。只有请求来自可信代理时，才采信 X-Forwarded-For / X-Real-IP。
      */
     public static String getClientIp(javax.servlet.http.HttpServletRequest request) {
         if (request == null) {
             return "unknown";
+        }
+        String remote = request.getRemoteAddr();
+        if (!isTrustedProxy(remote)) {
+            return remote == null ? "unknown" : remote;
         }
         String ip = request.getHeader("X-Forwarded-For");
         if (notBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {
@@ -45,7 +56,19 @@ public class ClientInfoHelper {
         if (notBlank(ip) && !"unknown".equalsIgnoreCase(ip)) {
             return ip.trim();
         }
-        return request.getRemoteAddr();
+        return remote;
+    }
+
+    private static boolean isTrustedProxy(String remote) {
+        if (!notBlank(remote)) {
+            return false;
+        }
+        for (String item : TRUSTED_PROXIES.split(",")) {
+            if (remote.equals(item.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static String getBrowser(String userAgent) {

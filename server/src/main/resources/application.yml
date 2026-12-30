@@ -58,6 +58,10 @@ jwt:
   expire-seconds: ${JWT_EXPIRE_SECONDS:7200}
   header: Authorization
 
+# 只有来自这些代理地址的请求，才采信 X-Forwarded-For / X-Real-IP
+security:
+  trusted-proxies: ${TRUSTED_PROXIES:127.0.0.1,::1,0:0:0:0:0:0:0:1}
+
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   type-aliases-package: com.example.permission.modules.**.entity

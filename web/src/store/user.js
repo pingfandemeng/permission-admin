@@ -43,6 +43,7 @@ export const useUserStore = defineStore('user', () => {
     roles.value = data.roles || []
     permissions.value = data.permissions || []
     menus.value = data.menus || []
+    setNeedChangePwd(!!data.needChangePwd, data.needChangePwd ? '请先修改初始密码' : '')
   }
 
   function clearSession() {

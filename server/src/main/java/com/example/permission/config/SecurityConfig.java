@@ -1,6 +1,7 @@
 package com.example.permission.config;
 
 import com.example.permission.security.JwtAuthenticationFilter;
+import com.example.permission.security.NeedChangePwdFilter;
 import com.example.permission.security.RestAccessDeniedHandler;
 import com.example.permission.security.RestAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
@@ -31,19 +32,14 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final NeedChangePwdFilter needChangePwdFilter;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
 
-    /** 白名单：登录、验证码、接口文档、错误页 */
+    /** 白名单：登录、验证码、错误页。接口文档需要登录后访问。 */
     private static final String[] WHITE_LIST = {
             "/auth/login",
             "/auth/captcha",
-            "/doc.html",
-            "/webjars/**",
-            "/swagger-resources/**",
-            "/v3/api-docs/**",
-            "/v2/api-docs/**",
-            "/swagger-ui/**",
             "/favicon.ico",
             "/error"
     };
@@ -77,7 +73,8 @@ public class SecurityConfig {
                 .antMatchers(WHITE_LIST).permitAll()
                 .anyRequest().authenticated()
                 .and()
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(needChangePwdFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

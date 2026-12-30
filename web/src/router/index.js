@@ -140,6 +140,9 @@ router.beforeEach(async (to, from, next) => {
     try {
       const me = await getMe()
       userStore.setSession(me)
+      if (me.needChangePwd) {
+        return next({ path: '/login', query: { redirect: to.fullPath } })
+      }
       generateRoutes(me.menus || [])
       // 注册完成后重新解析当前地址（此时 to 可能还是兜底 404，重导航后命中真实路由）
       return next({ path: to.path, query: to.query, hash: to.hash, replace: true })
@@ -148,6 +151,11 @@ router.beforeEach(async (to, from, next) => {
       if (to.meta.public) return next()
       return next({ path: '/login', query: { redirect: to.fullPath } })
     }
+  }
+  // 未改初始密码时只能停在登录页完成改密
+  if (userStore.needChangePwd) {
+    if (to.path === '/login') return next()
+    return next({ path: '/login' })
   }
   // 已登录时访问登录页 → 回首页
   if (to.path === '/login') {

@@ -17,6 +17,7 @@ import com.example.permission.modules.system.user.dto.UserUpdateDTO;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.system.user.vo.UserVO;
+import com.example.permission.security.SecurityService;
 import com.example.permission.security.SecurityUtils;
 import com.example.permission.security.TokenService;
 import com.example.permission.modules.system.config.service.ConfigService;
@@ -48,6 +49,7 @@ public class UserService {
     private final RoleMapper roleMapper;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final SecurityService securityService;
     private final PasswordPolicyService passwordPolicyService;
     private final StringRedisTemplate stringRedisTemplate;
     private final ConfigService configService;
@@ -139,6 +141,9 @@ public class UserService {
         userMapper.updateById(user);
 
         if (dto.getRoleIds() != null) {
+            if (!securityService.hasPermi("system:user:assignRole")) {
+                throw new ServiceException(403, "无权限分配角色");
+            }
             if (Constants.SUPER_ADMIN_ID.equals(id)) {
                 throw new ServiceException("内置超级管理员的角色不允许修改");
             }
