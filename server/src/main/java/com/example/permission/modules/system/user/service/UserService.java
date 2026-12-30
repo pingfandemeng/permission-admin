@@ -232,6 +232,12 @@ public class UserService {
     @Transactional(rollbackFor = Exception.class)
     public void resetPassword(Long id, ResetPasswordDTO dto) {
         SysUser exist = requireUser(id);
+        // 非超管不能重置内置超管或其他超级管理员账号的密码，避免借 resetPwd 接管超管
+        if (isSuperAdminAccount(exist) || hasAdminRole(id)) {
+            if (!isCurrentUserSuperAdmin()) {
+                throw new ServiceException(403, "无权重置超级管理员密码");
+            }
+        }
         passwordPolicyService.validate(dto.getPassword(), exist.getUsername());
         SysUser user = new SysUser();
         user.setId(id);
@@ -362,6 +368,14 @@ public class UserService {
             return true;
         }
         return loginUser.getRoles() != null && loginUser.getRoles().contains(Constants.ROLE_ADMIN);
+    }
+
+    private boolean hasAdminRole(Long userId) {
+        List<SysRole> roles = roleMapper.selectRolesByUserId(userId);
+        if (roles == null) {
+            return false;
+        }
+        return roles.stream().anyMatch(r -> Constants.ROLE_ADMIN.equals(r.getRoleKey()));
     }
 
     private SysUser requireUser(Long id) {

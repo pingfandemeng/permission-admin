@@ -75,7 +75,13 @@
           <el-button link type="primary" v-permission="'system:user:edit'" @click="openEdit(row)">修改</el-button>
           <el-button v-if="row.locked" link type="success" v-permission="'system:user:unlock'" @click="onUnlock(row)">解锁</el-button>
           <el-button link type="primary" v-permission="'system:user:assignRole'" @click="openAssign(row)">分配角色</el-button>
-          <el-button link type="warning" v-permission="'system:user:resetPwd'" @click="openResetPwd(row)">重置密码</el-button>
+          <el-button
+            v-if="canResetPassword(row)"
+            link
+            type="warning"
+            v-permission="'system:user:resetPwd'"
+            @click="openResetPwd(row)"
+          >重置密码</el-button>
           <el-button link type="danger" v-permission="'system:user:remove'" @click="onDelete(row)">删除</el-button>
         </template>
       </el-table-column>
@@ -396,7 +402,17 @@ async function submitReset() {
   }
 }
 
+function canResetPassword(row) {
+  const targetIsAdmin = row.id === 1 || row.username === 'admin' || (row.roleNames || []).includes('超级管理员')
+  if (!targetIsAdmin) return true
+  return userStore.roles.includes('admin') || userStore.userInfo?.id === 1
+}
+
 async function loadRoleOptions() {
+  if (!userStore.hasPerm(['system:user:add', 'system:user:assignRole', 'system:role:list'])) {
+    roleOptions.value = []
+    return
+  }
   roleOptions.value = await listRoleOptions()
 }
 

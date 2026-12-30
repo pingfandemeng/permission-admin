@@ -63,13 +63,17 @@ public class RoleService {
     }
 
     /**
-     * 全部启用角色（给「分配角色」下拉框用，登录即可访问）
+     * 启用角色下拉。非超管看不到超级管理员角色，避免把不可分配的角色暴露给普通账号。
      */
     public List<RoleVO> options() {
         LambdaQueryWrapper<SysRole> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(SysRole::getStatus, Constants.STATUS_NORMAL)
                 .orderByAsc(SysRole::getSort).orderByAsc(SysRole::getId);
-        return roleMapper.selectList(wrapper).stream().map(this::toVO).collect(Collectors.toList());
+        boolean superAdmin = isCurrentUserSuperAdmin();
+        return roleMapper.selectList(wrapper).stream()
+                .filter(role -> superAdmin || !Constants.ROLE_ADMIN.equals(role.getRoleKey()))
+                .map(this::toVO)
+                .collect(Collectors.toList());
     }
 
     public RoleVO detail(Long id) {

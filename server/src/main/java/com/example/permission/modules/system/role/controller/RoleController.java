@@ -43,7 +43,8 @@ public class RoleController {
         return R.ok(roleService.page(query));
     }
 
-    @Operation(summary = "全部启用角色（下拉选项，登录即可）")
+    @Operation(summary = "启用角色下拉（新增用户、分配角色或查看角色列表时可用）")
+    @PreAuthorize("@ss.hasAnyPermi('system:user:add', 'system:user:assignRole', 'system:role:list')")
     @GetMapping("/options")
     public R<List<RoleVO>> options() {
         return R.ok(roleService.options());
