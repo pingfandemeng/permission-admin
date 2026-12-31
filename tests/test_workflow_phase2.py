@@ -186,6 +186,36 @@ def main():
     }, token=admin)
     ok(patch.get("code") == 200, "资产管理员填写编号并同意: %s" % patch.get("msg"))
 
+    jump = http("POST", "/workflow/instances", {
+        "definitionId": 2,
+        "requestId": "jump-" + stamp,
+        "formData": {"deviceType": "laptop", "quantity": 5, "purpose": "核对不能退回到下游"}
+    }, token=app_token)
+    jump_id = jump.get("data")
+    lead_todo = http("GET", "/workflow/tasks/todo?pageNum=1&pageSize=20", token=lead_token)
+    lead_task = next((t for t in (((lead_todo.get("data") or {}).get("rows")) or []) if t.get("instanceId") == jump_id), None)
+    ok(lead_task is not None, "跳转用例负责人收到待办")
+    http("POST", "/workflow/tasks/%s/approve" % lead_task["id"], {"opinion": "同意"}, token=lead_token)
+    asset_todo = http("GET", "/workflow/tasks/todo?pageNum=1&pageSize=50", token=admin)
+    asset_back = next((t for t in (((asset_todo.get("data") or {}).get("rows")) or []) if t.get("instanceId") == jump_id), None)
+    ok(asset_back is not None, "跳转用例进入资产管理员")
+    back = http("POST", "/workflow/tasks/%s/return" % asset_back["id"], {
+        "reason": "退回负责人", "targetNodeId": "approve_leader"
+    }, token=admin)
+    ok(back.get("code") == 200, "资产管理员可以退回上游负责人: %s" % back.get("msg"))
+    lead_detail = http("GET", "/workflow/instances/%s" % jump_id, token=lead_token)
+    targets = [item.get("id") for item in (((lead_detail.get("data") or {}).get("returnTargets")) or [])]
+    ok("approve_asset" not in targets, "负责人退回目标不包含下游资产节点: %s" % targets)
+    lead_todo2 = http("GET", "/workflow/tasks/todo?pageNum=1&pageSize=20", token=lead_token)
+    lead_task2 = next((t for t in (((lead_todo2.get("data") or {}).get("rows")) or []) if t.get("instanceId") == jump_id), None)
+    skip = http("POST", "/workflow/tasks/%s/return" % lead_task2["id"], {
+        "reason": "跳到下游", "targetNodeId": "approve_asset"
+    }, token=lead_token)
+    ok(skip.get("code") == 400, "不能退回到下游节点: %s" % skip.get("msg"))
+    jump_detail = http("GET", "/workflow/instances/%s" % jump_id, token=admin)
+    jump_inst = ((jump_detail.get("data") or {}).get("instance") or {})
+    ok(jump_inst.get("currentNodeId") == "approve_leader", "非法向下游退回后仍停在负责人节点")
+
     # 临时授权：到期字段校验 + 通过后不写入永久角色
     role_key = "wf_tmp_" + stamp
     http("POST", "/system/roles", {"roleName": "临时测试角色", "roleKey": role_key, "sort": 9, "status": 0}, token=admin)

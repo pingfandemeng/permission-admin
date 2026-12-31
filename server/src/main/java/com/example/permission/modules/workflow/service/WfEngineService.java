@@ -1161,7 +1161,7 @@ public class WfEngineService {
             if (node.getNodeId() == null || node.getNodeId().equals(currentNodeId) || !seen.add(node.getNodeId())) {
                 continue;
             }
-            if (!graph.getNodes().containsKey(node.getNodeId())) {
+            if (!graph.getNodes().containsKey(node.getNodeId()) || !isUpstream(graph, node.getNodeId(), currentNodeId)) {
                 continue;
             }
             Map<String, Object> item = new LinkedHashMap<String, Object>();
@@ -1186,6 +1186,9 @@ public class WfEngineService {
         if (target.equals(task.getNodeId())) {
             throw new ServiceException("不能退回到当前节点");
         }
+        if (!isUpstream(graph, target, task.getNodeId())) {
+            throw new ServiceException("只能退回到当前节点之前的审批节点");
+        }
         Long visited = nodeMapper.selectCount(new LambdaQueryWrapper<WfNodeInstance>()
                 .eq(WfNodeInstance::getInstanceId, instance.getId())
                 .eq(WfNodeInstance::getNodeId, target)
@@ -1193,6 +1196,32 @@ public class WfEngineService {
         if (visited == null || visited == 0) {
             throw new ServiceException("只能退回到已经走过的审批节点");
         }
+    }
+
+    private boolean isUpstream(ProcessGraph graph, String fromId, String currentId) {
+        if (!StringUtils.hasText(fromId) || !StringUtils.hasText(currentId) || fromId.equals(currentId)) {
+            return false;
+        }
+        return canReach(graph, fromId, currentId, new HashSet<String>());
+    }
+
+    private boolean canReach(ProcessGraph graph, String fromId, String targetId, Set<String> seen) {
+        if (!seen.add(fromId) || !graph.getNodes().containsKey(fromId)) {
+            return false;
+        }
+        ProcessNode node = graph.require(fromId);
+        if ("condition".equals(node.getType()) && node.getBranches() != null) {
+            for (com.example.permission.modules.workflow.engine.ProcessBranch branch : node.getBranches()) {
+                if (targetId.equals(branch.getNext()) || canReach(graph, branch.getNext(), targetId, seen)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!StringUtils.hasText(node.getNext())) {
+            return false;
+        }
+        return targetId.equals(node.getNext()) || canReach(graph, node.getNext(), targetId, seen);
     }
 
     private WfTask requirePendingTask(Long taskId, LoginUser login) {
