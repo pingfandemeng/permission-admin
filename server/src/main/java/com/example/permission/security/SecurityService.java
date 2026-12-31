@@ -3,6 +3,7 @@ package com.example.permission.security;
 import com.example.permission.common.constant.Constants;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -23,7 +24,7 @@ public class SecurityService {
         if (loginUser == null || loginUser.getPermissions() == null) {
             return false;
         }
-        Set<String> perms = new java.util.HashSet<>(loginUser.getPermissions());
+        Set<String> perms = new HashSet<>(loginUser.getPermissions());
         return perms.contains(Constants.ALL_PERMISSION) || perms.contains(permission);
     }
 

@@ -7,11 +7,13 @@ import com.example.permission.common.exception.ServiceException;
 import com.example.permission.modules.auth.dto.LoginBody;
 import com.example.permission.modules.auth.vo.LoginVO;
 import com.example.permission.modules.auth.vo.MeVO;
+import com.example.permission.modules.system.config.service.ConfigService;
 import com.example.permission.modules.system.menu.mapper.MenuMapper;
 import com.example.permission.modules.system.menu.service.MenuService;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.system.user.vo.UserVO;
+import com.example.permission.modules.workflow.mapper.WfRoleGrantMapper;
 import com.example.permission.security.ClientInfoHelper;
 import com.example.permission.security.JwtTokenProvider;
 import com.example.permission.security.LoginUser;
@@ -28,6 +30,7 @@ import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -51,8 +54,8 @@ public class AuthService {
     private final ClientInfoHelper clientInfoHelper;
     private final StringRedisTemplate stringRedisTemplate;
     private final RateLimitService rateLimitService;
-    private final com.example.permission.modules.system.config.service.ConfigService configService;
-    private final com.example.permission.modules.workflow.mapper.WfRoleGrantMapper roleGrantMapper;
+    private final ConfigService configService;
+    private final WfRoleGrantMapper roleGrantMapper;
 
     /** 失败计数原子自增并保证有 TTL（ARGC[1]=过期秒数），避免中途异常留下永不过期的锁 */
     private static final DefaultRedisScript<Long> INCR_WITH_TTL = new DefaultRedisScript<>(
@@ -196,9 +199,9 @@ public class AuthService {
             List<String> perms = menuMapper.selectPermsByUserId(user.getId());
             loginUser.setPermissions(perms == null ? Collections.emptyList() : perms);
         }
-        java.time.LocalDateTime expire = roleGrantMapper.selectEarliestTempExpire(user.getId());
+        LocalDateTime expire = roleGrantMapper.selectEarliestTempExpire(user.getId());
         if (expire != null) {
-            loginUser.setTempAuthExpireAt(expire.atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli());
+            loginUser.setTempAuthExpireAt(expire.atZone(ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli());
         }
         return loginUser;
     }

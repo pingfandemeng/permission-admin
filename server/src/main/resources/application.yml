@@ -62,7 +62,7 @@ jwt:
 security:
   trusted-proxies: ${TRUSTED_PROXIES:127.0.0.1,::1,0:0:0:0:0:0:0:1}
 
-# 国密接口加密（SM4-CBC + HMAC-SM3，SM2 仅用于握手；详见 docs/code-wiki/08-国密接口加密方案.md）
+# 国密接口加密（SM4-CBC + HMAC-SM3，SM2 仅用于握手；详见 README.md 5.1 节）
 # 密钥只能通过环境变量/外部配置文件注入，仓库内不写任何真实私钥
 crypto:
   enabled: ${CRYPTO_ENABLED:true}

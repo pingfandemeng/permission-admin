@@ -1,7 +1,9 @@
 package com.example.permission.modules.workflow.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.permission.common.constant.Constants;
+import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
 import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.modules.system.role.entity.SysRole;
@@ -9,11 +11,13 @@ import com.example.permission.modules.system.role.mapper.RoleMapper;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.workflow.constant.WfConstants;
+import com.example.permission.modules.workflow.dto.WfPageQuery;
 import com.example.permission.modules.workflow.entity.WfInstance;
 import com.example.permission.modules.workflow.entity.WfRoleGrant;
 import com.example.permission.modules.workflow.mapper.WfRoleGrantMapper;
 import com.example.permission.modules.workflow.mapper.WfSupportMapper;
 import com.example.permission.modules.workflow.support.WfJson;
+import com.example.permission.modules.workflow.vo.WfRoleGrantVO;
 import com.example.permission.security.TokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +26,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -159,8 +164,8 @@ public class RoleApplyService {
         grant.setExpireTime(expireTime);
         grant.setGrantTime(now);
         grant.setStatus(WfConstants.GRANT_ACTIVE);
-        grant.setLockVersion(0);
         if (exists == null) {
+            grant.setLockVersion(0);
             grantMapper.insert(grant);
         } else {
             grantMapper.updateById(grant);
@@ -197,20 +202,23 @@ public class RoleApplyService {
         expireGrant(grant, StringUtils.hasText(reason) ? reason : "管理员提前回收", operatorId);
     }
 
-    public com.example.permission.common.core.PageResult<WfRoleGrant> page(
-            com.example.permission.modules.workflow.dto.WfPageQuery query) {
+    public PageResult<WfRoleGrantVO> page(WfPageQuery query) {
         LambdaQueryWrapper<WfRoleGrant> wrapper = new LambdaQueryWrapper<WfRoleGrant>();
         if (query.getStatus() != null) {
             wrapper.eq(WfRoleGrant::getStatus, query.getStatus());
         }
-        if (org.springframework.util.StringUtils.hasText(query.getKeyword())) {
+        if (StringUtils.hasText(query.getKeyword())) {
             wrapper.and(w -> w.like(WfRoleGrant::getUserName, query.getKeyword().trim())
                     .or().like(WfRoleGrant::getRoleName, query.getKeyword().trim()));
         }
         wrapper.orderByDesc(WfRoleGrant::getId);
-        return com.example.permission.common.core.PageResult.of(
-                grantMapper.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<WfRoleGrant>(
-                        query.getPageNum(), query.getPageSize()), wrapper));
+        Page<WfRoleGrant> page = grantMapper.selectPage(new Page<WfRoleGrant>(
+                query.getPageNum(), query.getPageSize()), wrapper);
+        List<WfRoleGrantVO> rows = new ArrayList<WfRoleGrantVO>();
+        for (WfRoleGrant grant : page.getRecords()) {
+            rows.add(WfRoleGrantVO.from(grant));
+        }
+        return PageResult.of(rows, page.getTotal());
     }
 
     private void expireGrant(WfRoleGrant grant, String reason, Long operatorId) {

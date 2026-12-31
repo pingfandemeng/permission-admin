@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 用户展示对象：绝不包含密码字段
@@ -21,9 +22,9 @@ public class UserVO {
     private String remark;
 
     /** 已绑定角色ID（详情/编辑回显） */
-    private java.util.List<Long> roleIds;
+    private List<Long> roleIds;
     /** 已绑定角色名称（列表展示） */
-    private java.util.List<String> roleNames;
+    private List<String> roleNames;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

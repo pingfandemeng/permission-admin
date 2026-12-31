@@ -4,11 +4,13 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.permission.modules.workflow.entity.WfMessage;
 import com.example.permission.modules.workflow.mapper.WfMessageMapper;
+import com.example.permission.modules.workflow.vo.WfMessageVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -52,11 +54,16 @@ public class WfMessageService {
         return count == null ? 0 : count;
     }
 
-    public List<WfMessage> myMessages(Long userId) {
-        return messageMapper.selectList(new LambdaQueryWrapper<WfMessage>()
+    public List<WfMessageVO> myMessages(Long userId) {
+        List<WfMessage> messages = messageMapper.selectList(new LambdaQueryWrapper<WfMessage>()
                 .eq(WfMessage::getReceiverId, userId)
                 .orderByDesc(WfMessage::getId)
                 .last("LIMIT 50"));
+        List<WfMessageVO> result = new ArrayList<WfMessageVO>();
+        for (WfMessage message : messages) {
+            result.add(WfMessageVO.from(message));
+        }
+        return result;
     }
 
     public void markRead(Long id, Long userId) {

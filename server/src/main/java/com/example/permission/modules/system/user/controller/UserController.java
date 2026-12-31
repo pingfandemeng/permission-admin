@@ -12,6 +12,7 @@ import com.example.permission.modules.system.user.dto.UserQuery;
 import com.example.permission.modules.system.user.dto.UserUpdateDTO;
 import com.example.permission.modules.system.user.service.UserService;
 import com.example.permission.modules.system.user.vo.UserVO;
+import com.example.permission.common.util.IdUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -26,10 +27,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
 @Tag(name = "02-用户管理")
 @RestController
 @RequestMapping("/system/users")
@@ -42,9 +39,7 @@ public class UserController {
     @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping
     public R<PageResult<UserVO>> list(@Validated UserQuery query) {
-        PageResult<UserVO> result = userService.page(query);
-        userService.fillRoleNames(result.getRows());
-        return R.ok(result);
+        return R.ok(userService.page(query));
     }
 
     @Operation(summary = "用户详情")
@@ -76,7 +71,7 @@ public class UserController {
     @OperLog(title = "用户管理", businessType = Constants.BUSINESS_DELETE)
     @DeleteMapping("/{ids}")
     public R<Void> delete(@PathVariable String ids) {
-        userService.deleteByIds(parseIds(ids));
+        userService.deleteByIds(IdUtils.parseIds(ids));
         return R.ok();
     }
 
@@ -114,19 +109,5 @@ public class UserController {
     public R<Void> assignRoles(@PathVariable Long id, @Validated @RequestBody AssignRoleDTO dto) {
         userService.assignRoles(id, dto);
         return R.ok();
-    }
-
-    private List<Long> parseIds(String ids) {
-        List<Long> list = new ArrayList<>();
-        if (ids == null || ids.trim().isEmpty()) {
-            return list;
-        }
-        Arrays.stream(ids.split(",")).map(String::trim).filter(s -> !s.isEmpty()).forEach(s -> {
-            try {
-                list.add(Long.valueOf(s));
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        return list;
     }
 }

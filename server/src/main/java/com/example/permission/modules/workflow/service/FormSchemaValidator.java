@@ -7,8 +7,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Collection;
 import java.util.HashSet;
-import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -106,7 +107,7 @@ public class FormSchemaValidator {
     }
 
     public Map<String, String> startAccess(String schemaJson) {
-        java.util.LinkedHashMap<String, String> access = new java.util.LinkedHashMap<String, String>();
+        LinkedHashMap<String, String> access = new LinkedHashMap<String, String>();
         JsonNode fields = wfJson.readTree(schemaJson).get("fields");
         if (fields != null) {
             for (JsonNode field : fields) {
@@ -123,8 +124,8 @@ public class FormSchemaValidator {
         if (value instanceof String) {
             return !StringUtils.hasText((String) value);
         }
-        if (value instanceof java.util.Collection) {
-            return ((java.util.Collection<?>) value).isEmpty();
+        if (value instanceof Collection) {
+            return ((Collection<?>) value).isEmpty();
         }
         return false;
     }
@@ -132,9 +133,5 @@ public class FormSchemaValidator {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? "" : value.asText("");
-    }
-
-    public Iterator<String> iterator(Set<String> keys) {
-        return keys.iterator();
     }
 }

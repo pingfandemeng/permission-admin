@@ -241,7 +241,7 @@ function toConfig() {
         id: n.id, type: 'approve', name: n.name, assigneeType: n.assigneeType, assigneeIds: n.assigneeIds,
         deptId: n.deptId, postId: n.postId, leaderLevel: n.leaderLevel, approvalMode: n.approvalMode,
         allowReturn: n.allowReturn !== false, allowTransfer: n.allowTransfer !== false, allowAddSign: n.allowAddSign !== false,
-        allowDelegate: n.allowDelegate !== false, dueHours: n.dueHours || 24, remindBeforeHours: 2, escalateAfterHours: 24,
+        allowDelegate: n.allowDelegate !== false, dueHours: n.dueHours || 24, remindBeforeHours: 2,
         fieldAccess: n.fieldAccess || {}, next
       })
     } else if (n.type === 'cc') {
@@ -259,7 +259,7 @@ async function preview(row) {
   ElMessage.success((usersFound || []).map((u) => u.name).join('、') || '当前没有解析到审批人')
 }
 async function submit() {
-  const payload = { ...form, draftConfig: toConfig(), advancedConfig: { allowWithdraw: true, forbidSelfApprove: form.businessType === 'ROLE_APPLY' }, startScopeConfig: { scope: 1 } }
+  const payload = { ...form, draftConfig: toConfig(), advancedConfig: { forbidSelfApprove: form.businessType === 'ROLE_APPLY' }, startScopeConfig: { scope: 1 } }
   if (dialog.id) await updateDefinition(dialog.id, payload)
   else await addDefinition(payload)
   ElMessage.success('草稿已保存，发布后才会生效')

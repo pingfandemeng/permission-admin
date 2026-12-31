@@ -33,7 +33,6 @@ public class ProcessNode {
     private Boolean allowDelegate;
     private Integer dueHours;
     private Integer remindBeforeHours;
-    private Integer escalateAfterHours;
     /** fieldKey -> hidden / readonly / edit */
     private Map<String, String> fieldAccess = new LinkedHashMap<String, String>();
 }

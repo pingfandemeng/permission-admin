@@ -3,6 +3,7 @@ package com.example.permission.modules.workflow.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -23,6 +24,7 @@ public class WfIncident {
     private Long ownerId;
     private String ownerName;
     private String handleNote;
+    @Version
     private Integer lockVersion;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;

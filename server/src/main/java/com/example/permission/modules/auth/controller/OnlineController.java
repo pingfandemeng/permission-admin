@@ -5,6 +5,7 @@ import com.example.permission.common.core.R;
 import com.example.permission.modules.auth.service.OnlineUserService;
 import com.example.permission.modules.auth.vo.OnlineUserVO;
 import com.example.permission.modules.system.log.aspect.OperLog;
+import com.example.permission.security.JwtTokenProvider;
 import com.example.permission.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,7 +29,7 @@ import java.util.List;
 public class OnlineController {
 
     private final OnlineUserService onlineUserService;
-    private final com.example.permission.security.JwtTokenProvider jwtTokenProvider;
+    private final JwtTokenProvider jwtTokenProvider;
 
     @Operation(summary = "在线会话列表")
     @PreAuthorize("@ss.hasPermi('monitor:online:list')")

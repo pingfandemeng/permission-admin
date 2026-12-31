@@ -2,6 +2,7 @@ package com.example.permission.modules.workflow.task;
 
 import com.example.permission.modules.workflow.service.RoleApplyService;
 import com.example.permission.modules.workflow.service.WfEventService;
+import com.example.permission.modules.workflow.service.WfReminderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -12,7 +13,7 @@ public class WfScheduleTask {
 
     private final WfEventService eventService;
     private final RoleApplyService roleApplyService;
-    private final com.example.permission.modules.workflow.service.WfReminderService reminderService;
+    private final WfReminderService reminderService;
 
     @Scheduled(fixedDelay = 30000)
     public void retryEvents() {

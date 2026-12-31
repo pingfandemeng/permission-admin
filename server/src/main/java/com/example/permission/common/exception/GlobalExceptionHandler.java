@@ -3,6 +3,7 @@ package com.example.permission.common.exception;
 import com.example.permission.common.core.R;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
@@ -64,6 +65,13 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.OK)
     public R<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
         return R.fail(400, "参数类型错误: " + e.getName());
+    }
+
+    /** 请求体缺失或 JSON 解析失败 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.OK)
+    public R<Void> handleNotReadable(HttpMessageNotReadableException e) {
+        return R.fail(400, "请求体格式错误或缺失");
     }
 
     /** 无权限（@PreAuthorize 拒绝） */

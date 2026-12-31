@@ -3,6 +3,7 @@ package com.example.permission.modules.system.dict.controller;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
+import com.example.permission.common.util.IdUtils;
 import com.example.permission.modules.system.dict.dto.DictDataDTO;
 import com.example.permission.modules.system.dict.dto.DictDataQuery;
 import com.example.permission.modules.system.dict.dto.DictTypeDTO;
@@ -26,8 +27,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @Tag(name = "07-字典管理")
@@ -131,21 +130,7 @@ public class DictController {
     @OperLog(title = "字典管理", businessType = Constants.BUSINESS_DELETE)
     @DeleteMapping("/dict-data/{ids}")
     public R<Void> dataDelete(@PathVariable String ids) {
-        dictService.dataDeleteByIds(parseIds(ids));
+        dictService.dataDeleteByIds(IdUtils.parseIds(ids));
         return R.ok();
-    }
-
-    private List<Long> parseIds(String ids) {
-        List<Long> list = new ArrayList<>();
-        if (ids == null || ids.trim().isEmpty()) {
-            return list;
-        }
-        Arrays.stream(ids.split(",")).map(String::trim).filter(s -> !s.isEmpty()).forEach(s -> {
-            try {
-                list.add(Long.valueOf(s));
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        return list;
     }
 }

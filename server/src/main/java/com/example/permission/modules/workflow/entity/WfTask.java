@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -48,6 +49,7 @@ public class WfTask {
     private Integer urgeCount;
     private LocalDateTime lastUrgeTime;
     private String cancelReason;
+    @Version
     private Integer lockVersion;
     private String extData;
     @TableField(fill = FieldFill.INSERT)

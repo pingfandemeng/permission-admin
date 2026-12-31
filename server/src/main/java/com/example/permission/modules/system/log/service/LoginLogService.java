@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * 登录日志业务
@@ -35,7 +37,7 @@ public class LoginLogService {
         } else {
             // 非超级管理员只能查看本人的登录日志，忽略账号筛选条件
             if (login == null) {
-                return PageResult.of(java.util.Collections.<SysLoginLog>emptyList(), 0);
+                return PageResult.of(Collections.<SysLoginLog>emptyList(), 0);
             }
             wrapper.eq(SysLoginLog::getUsername, login.getUsername());
         }
@@ -59,7 +61,7 @@ public class LoginLogService {
         return PageResult.of(page);
     }
 
-    public void deleteByIds(java.util.List<Long> ids) {
+    public void deleteByIds(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return;
         }

@@ -1,6 +1,7 @@
 package com.example.permission.security;
 
 import com.example.permission.common.util.JsonResponseWriter;
+import com.example.permission.modules.workflow.service.TempGrantRefreshService;
 import com.example.permission.security.crypto.CryptoConstants;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +46,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
     private final JsonResponseWriter jsonWriter;
-    private final com.example.permission.modules.workflow.service.TempGrantRefreshService tempGrantRefreshService;
+    private final TempGrantRefreshService tempGrantRefreshService;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
