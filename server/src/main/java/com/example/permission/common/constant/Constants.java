@@ -38,6 +38,8 @@ public interface Constants {
     int BUSINESS_GRANT = 4;
     /** 业务类型：清空 */
     int BUSINESS_CLEAN = 5;
+    /** 业务类型：审批办理 */
+    int BUSINESS_APPROVE = 6;
 
     /** 密码长度下限/上限 */
     int PASSWORD_MIN_LENGTH = 6;

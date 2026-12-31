@@ -1,7 +1,7 @@
 <template>
   <el-drawer v-model="visible" :title="detail.instance?.title || '审批详情'" size="640px">
     <div v-loading="loading">
-      <el-descriptions v-if="detail.instance" :column="1" border>
+      <el-descriptions v-if="detail.instance" :column="1" border label-width="96px">
         <el-descriptions-item label="流程编号">{{ detail.instance.instanceNo }}</el-descriptions-item>
         <el-descriptions-item label="流程名称">{{ detail.instance.processName }}</el-descriptions-item>
         <el-descriptions-item label="发起人">{{ detail.instance.starterName }}</el-descriptions-item>

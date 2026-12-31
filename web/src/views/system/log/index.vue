@@ -5,7 +5,7 @@
       <el-form-item label="模块">
         <el-input v-model="operQuery.title" placeholder="模块标题" clearable style="width: 140px" />
       </el-form-item>
-      <el-form-item label="操作人">
+      <el-form-item v-if="isSuperAdmin" label="操作人">
         <el-input v-model="operQuery.operName" placeholder="操作人账号" clearable style="width: 140px" />
       </el-form-item>
       <el-form-item label="类型">
@@ -43,6 +43,7 @@
       </el-button>
       <el-button type="danger" plain v-permission="'system:log:remove'" @click="onCleanOper">清空日志</el-button>
       <span class="tip">登录日志已独立至「系统管理 → 登录日志」页面</span>
+      <span v-if="!isSuperAdmin" class="tip">当前账号仅可查看本人的操作日志</span>
     </div>
 
     <el-table :data="operRows" border v-loading="operLoading" @selection-change="(s) => (operSelection = s)">
@@ -89,10 +90,12 @@
 
 
     <!-- 操作日志详情 -->
-    <el-dialog v-model="detail.visible" title="操作日志详情" width="640px">
-      <el-descriptions :column="1" border>
+    <el-dialog v-model="detail.visible" title="操作日志详情" width="760px">
+      <el-descriptions :column="1" border label-width="100px" class="log-detail">
         <el-descriptions-item label="模块">{{ detail.row.title }}</el-descriptions-item>
-        <el-descriptions-item label="方法">{{ detail.row.method }}</el-descriptions-item>
+        <el-descriptions-item label="方法">
+          <span :title="detail.row.method">{{ shortMethod(detail.row.method) }}</span>
+        </el-descriptions-item>
         <el-descriptions-item label="请求">{{ detail.row.requestMethod }} {{ detail.row.requestUrl }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ detail.row.operName }} ({{ detail.row.operIp }})</el-descriptions-item>
         <el-descriptions-item label="状态">
@@ -100,10 +103,10 @@
           <span v-if="detail.row.errorMsg">：{{ detail.row.errorMsg }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="请求参数">
-          <pre class="json-box">{{ detail.row.operParam }}</pre>
+          <pre class="json-box">{{ prettyJson(detail.row.operParam) }}</pre>
         </el-descriptions-item>
         <el-descriptions-item label="返回结果">
-          <pre class="json-box">{{ detail.row.jsonResult }}</pre>
+          <pre class="json-box">{{ prettyJson(detail.row.jsonResult) }}</pre>
         </el-descriptions-item>
       </el-descriptions>
     </el-dialog>
@@ -111,12 +114,15 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { formatDateTime } from '@/utils/date'
+import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listOperLogs, deleteOperLogs, cleanOperLogs } from '@/api/log'
 
-const businessTypes = { 0: '其他', 1: '新增', 2: '修改', 3: '删除', 4: '授权', 5: '清空' }
+const businessTypes = { 0: '其他', 1: '新增', 2: '修改', 3: '删除', 4: '授权', 5: '清空', 6: '审批办理' }
+const userStore = useUserStore()
+const isSuperAdmin = computed(() => (userStore.permissions || []).includes('*:*:*'))
 
 const operLoading = ref(false)
 const operRows = ref([])
@@ -179,6 +185,21 @@ function showOperDetail(row) {
   detail.visible = true
 }
 
+function shortMethod(method) {
+  if (!method) return '—'
+  const parts = String(method).split('.')
+  return parts.length > 2 ? parts.slice(-2).join('.') : method
+}
+
+function prettyJson(text) {
+  if (text === null || text === undefined || text === '') return '—'
+  try {
+    return JSON.stringify(typeof text === 'string' ? JSON.parse(text) : text, null, 2)
+  } catch (e) {
+    return String(text)
+  }
+}
+
 onMounted(() => loadOper())
 </script>
 
@@ -202,5 +223,7 @@ onMounted(() => loadOper())
   white-space: pre-wrap;
   word-break: break-all;
   font-size: 12px;
+  max-height: 240px;
+  overflow: auto;
 }
 </style>

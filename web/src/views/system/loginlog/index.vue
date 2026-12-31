@@ -2,7 +2,7 @@
   <div class="page-wrap">
     <el-card class="layout-query" shadow="never">
     <el-form :inline="true" :model="query" @submit.prevent>
-      <el-form-item label="账号">
+      <el-form-item v-if="isSuperAdmin" label="账号">
         <el-input v-model="query.username" placeholder="登录账号" clearable style="width: 150px" />
       </el-form-item>
       <el-form-item label="IP">
@@ -38,6 +38,7 @@
       </el-button>
       <el-button type="danger" plain v-permission="'system:loginlog:remove'" @click="onClean">清空登录日志</el-button>
       <span class="tip">日志保留天数可在「参数配置 → sys.log.retentionDays」调整，每天 02:00 自动清理</span>
+      <span v-if="!isSuperAdmin" class="tip">当前账号仅可查看本人的登录日志</span>
     </div>
 
     <el-table :data="rows" border v-loading="loading" @selection-change="(s) => (selection = s)">
@@ -77,11 +78,14 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { formatDateTime } from '@/utils/date'
+import { useUserStore } from '@/store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listLoginLogs, deleteLoginLogs, cleanLoginLogs } from '@/api/log'
 
+const userStore = useUserStore()
+const isSuperAdmin = computed(() => (userStore.permissions || []).includes('*:*:*'))
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)

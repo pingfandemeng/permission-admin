@@ -175,7 +175,7 @@ public class WfAdminController {
 
     @PostMapping("/instances/{id}/terminate")
     @PreAuthorize("@ss.hasPermi('workflow:instance:terminate')")
-    @OperLog(title = "流程实例", businessType = Constants.BUSINESS_UPDATE)
+    @OperLog(title = "流程实例", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> terminate(@PathVariable Long id, @RequestBody WfActionDTO dto) {
         engineService.terminate(id, dto);
         return R.ok();
@@ -233,6 +233,7 @@ public class WfAdminController {
 
     @PostMapping("/incidents/{id}/claim")
     @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
+    @OperLog(title = "流程异常", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> claim(@PathVariable Long id) {
         incidentService.claim(id);
         return R.ok();
@@ -240,6 +241,7 @@ public class WfAdminController {
 
     @PostMapping("/incidents/{id}/retry")
     @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
+    @OperLog(title = "流程异常", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> retry(@PathVariable Long id) {
         engineService.retryIncident(id);
         return R.ok();
@@ -247,6 +249,7 @@ public class WfAdminController {
 
     @PostMapping("/incidents/{id}/close")
     @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
+    @OperLog(title = "流程异常", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> close(@PathVariable Long id, @RequestBody WfActionDTO dto) {
         incidentService.close(id, dto == null ? null : dto.getReason());
         return R.ok();
@@ -260,6 +263,7 @@ public class WfAdminController {
 
     @PostMapping("/grants/{id}/revoke")
     @PreAuthorize("@ss.hasPermi('workflow:grant:revoke')")
+    @OperLog(title = "临时授权", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> revokeGrant(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
         roleApplyService.revoke(id, dto == null ? null : dto.getReason(),
                 com.example.permission.security.SecurityUtils.getUserId());

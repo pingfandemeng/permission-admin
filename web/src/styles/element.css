@@ -84,3 +84,8 @@
 .el-form--inline .el-form-item > .el-autocomplete {
   min-width: 200px;
 }
+
+/* 描述列表：标签列不换行，防止长内容把标签挤成竖排 */
+.el-descriptions__label {
+  white-space: nowrap;
+}
