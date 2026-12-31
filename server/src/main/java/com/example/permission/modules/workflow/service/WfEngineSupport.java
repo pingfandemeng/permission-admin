@@ -54,11 +54,7 @@ public class WfEngineSupport {
     private final WfJson wfJson;
 
     public LoginUser requireLogin() {
-        LoginUser login = SecurityUtils.getLoginUser();
-        if (login == null || login.getUserId() == null) {
-            throw new ServiceException(401, "未登录或登录已过期");
-        }
-        return login;
+        return SecurityUtils.requireLogin();
     }
 
     public String displayName(LoginUser login) {

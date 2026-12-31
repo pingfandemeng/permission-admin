@@ -1,5 +1,6 @@
 package com.example.permission.security;
 
+import com.example.permission.common.exception.ServiceException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -17,6 +18,15 @@ public final class SecurityUtils {
             return (LoginUser) authentication.getPrincipal();
         }
         return null;
+    }
+
+    /** 获取当前登录人，未登录抛 401 业务异常 */
+    public static LoginUser requireLogin() {
+        LoginUser user = getLoginUser();
+        if (user == null || user.getUserId() == null) {
+            throw new ServiceException(401, "未登录或登录已过期");
+        }
+        return user;
     }
 
     public static Long getUserId() {

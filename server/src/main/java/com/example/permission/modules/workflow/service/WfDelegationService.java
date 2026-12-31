@@ -30,7 +30,7 @@ public class WfDelegationService {
     private final UserMapper userMapper;
 
     public List<WfDelegationVO> mine() {
-        LoginUser login = requireLogin();
+        LoginUser login = SecurityUtils.requireLogin();
         expireDue();
         List<WfDelegation> rows = delegationMapper.selectList(new LambdaQueryWrapper<WfDelegation>()
                 .and(w -> w.eq(WfDelegation::getFromUserId, login.getUserId()).or().eq(WfDelegation::getToUserId, login.getUserId()))
@@ -44,7 +44,7 @@ public class WfDelegationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(WfDelegationDTO dto) {
-        LoginUser login = requireLogin();
+        LoginUser login = SecurityUtils.requireLogin();
         if (login.getUserId().equals(dto.getToUserId())) {
             throw new ServiceException("不能委托给自己");
         }
@@ -96,7 +96,7 @@ public class WfDelegationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void revoke(Long id) {
-        LoginUser login = requireLogin();
+        LoginUser login = SecurityUtils.requireLogin();
         WfDelegation row = delegationMapper.selectById(id);
         if (row == null || !login.getUserId().equals(row.getFromUserId())) {
             throw new ServiceException("委托记录不存在");
@@ -145,14 +145,6 @@ public class WfDelegationService {
         } catch (Exception e) {
             throw new ServiceException("时间格式不正确");
         }
-    }
-
-    private LoginUser requireLogin() {
-        LoginUser login = SecurityUtils.getLoginUser();
-        if (login == null) {
-            throw new ServiceException(401, "未登录或登录已过期");
-        }
-        return login;
     }
 
     private String display(LoginUser login) {

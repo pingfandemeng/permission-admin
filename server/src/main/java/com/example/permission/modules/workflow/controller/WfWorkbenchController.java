@@ -12,10 +12,12 @@ import com.example.permission.modules.workflow.dto.WfResubmitDTO;
 import com.example.permission.modules.workflow.dto.WfStartDTO;
 import com.example.permission.modules.workflow.service.WfCollabService;
 import com.example.permission.modules.workflow.service.WfDelegationService;
+import com.example.permission.modules.workflow.service.WfDetailAssembler;
 import com.example.permission.modules.workflow.service.WfMessageService;
-import com.example.permission.modules.workflow.service.WfQueryService;
+import com.example.permission.modules.workflow.service.WfOptionService;
 import com.example.permission.modules.workflow.service.WfStartService;
 import com.example.permission.modules.workflow.service.WfTaskActionService;
+import com.example.permission.modules.workflow.service.WfWorkbenchQueryService;
 import com.example.permission.modules.workflow.vo.WfCcVO;
 import com.example.permission.modules.workflow.vo.WfDelegationVO;
 import com.example.permission.modules.workflow.vo.WfDetailVO;
@@ -46,7 +48,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class WfWorkbenchController {
 
-    private final WfQueryService queryService;
+    private final WfWorkbenchQueryService queryService;
+    private final WfDetailAssembler detailAssembler;
+    private final WfOptionService optionService;
     private final WfStartService startService;
     private final WfTaskActionService taskActionService;
     private final WfCollabService collabService;
@@ -113,7 +117,7 @@ public class WfWorkbenchController {
 
     @GetMapping("/instances/{id}")
     public R<WfDetailVO> detail(@PathVariable Long id) {
-        return R.ok(queryService.detail(id));
+        return R.ok(detailAssembler.detail(id));
     }
 
     @PostMapping("/instances/{id}/withdraw")
@@ -188,7 +192,7 @@ public class WfWorkbenchController {
     @GetMapping("/options/users")
     @PreAuthorize("@ss.hasAnyPermi('workflow:task:transfer','workflow:task:addSign','workflow:delegation:manage','workflow:instance:start','workflow:definition:edit')")
     public R<List<WfOptionVO>> users() {
-        return R.ok(queryService.userOptions());
+        return R.ok(optionService.userOptions());
     }
 
     @GetMapping("/cc/mine")
@@ -224,6 +228,6 @@ public class WfWorkbenchController {
     @GetMapping("/options/apply-roles")
     @PreAuthorize("@ss.hasPermi('workflow:instance:start')")
     public R<List<WfOptionVO>> applyRoles() {
-        return R.ok(queryService.roleOptions());
+        return R.ok(optionService.roleOptions());
     }
 }

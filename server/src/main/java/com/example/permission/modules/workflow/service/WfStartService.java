@@ -6,7 +6,6 @@ import com.example.permission.common.exception.ServiceException;
 import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.org.service.OrgService;
 import com.example.permission.modules.system.org.vo.UserOrgVO;
-import com.example.permission.modules.system.role.mapper.RoleMapper;
 import com.example.permission.modules.workflow.constant.WfConstants;
 import com.example.permission.modules.workflow.dto.WfResubmitDTO;
 import com.example.permission.modules.workflow.dto.WfStartDTO;
@@ -28,7 +27,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -44,7 +42,7 @@ public class WfStartService {
     private final WfDefinitionMapper definitionMapper;
     private final WfDefinitionVersionMapper versionMapper;
     private final WfInstanceMapper instanceMapper;
-    private final RoleMapper roleMapper;
+    private final WfStartScopeService startScopeService;
     private final ProcessGraphParser graphParser;
     private final WfJson wfJson;
     private final RoleApplyService roleApplyService;
@@ -73,7 +71,7 @@ public class WfStartService {
         if (version == null) {
             throw new ServiceException("流程发布版本不存在");
         }
-        checkStartScope(version, login);
+        startScopeService.checkStartScope(version, login.getUserId());
         if (dto.getDefinitionVersionId() != null && !dto.getDefinitionVersionId().equals(version.getId())) {
             throw new ServiceException("流程已发布新版本，请刷新后重新填写");
         }
@@ -169,44 +167,6 @@ public class WfStartService {
         support.writeHistory(instance, null, graph.getStart(), "RESUBMIT", login, null, "重新提交",
                 requestId, 1, formData);
         flowEngine.enter(instance, graph, graph.getStart().getNext(), version, requestId);
-    }
-
-    private void checkStartScope(WfDefinitionVersion version, LoginUser login) {
-        int scope = version.getStartScope() == null ? WfConstants.SCOPE_ALL : version.getStartScope();
-        if (scope == WfConstants.SCOPE_ALL) {
-            return;
-        }
-        Map<String, Object> config = wfJson.readMap(version.getStartScopeConfig());
-        if (scope == WfConstants.SCOPE_USER) {
-            if (!containsId(config.get("userIds"), login.getUserId())) {
-                throw new ServiceException(403, "你不在该流程的发起范围内");
-            }
-            return;
-        }
-        if (scope == WfConstants.SCOPE_ROLE) {
-            List<Long> roleIds = roleMapper.selectRoleIdsByUserId(login.getUserId());
-            Object raw = config.get("roleIds");
-            if (roleIds != null && raw instanceof List) {
-                for (Long roleId : roleIds) {
-                    if (containsId(raw, roleId)) {
-                        return;
-                    }
-                }
-            }
-            throw new ServiceException(403, "你不在该流程的发起范围内");
-        }
-    }
-
-    private boolean containsId(Object raw, Long id) {
-        if (!(raw instanceof List) || id == null) {
-            return false;
-        }
-        for (Object item : (List<?>) raw) {
-            if (item != null && id.toString().equals(String.valueOf(item))) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private String defaultTitle(LoginUser login, WfDefinitionVersion version, Map<String, Object> form) {

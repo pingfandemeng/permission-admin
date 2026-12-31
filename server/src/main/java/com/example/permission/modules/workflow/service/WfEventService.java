@@ -1,6 +1,7 @@
 package com.example.permission.modules.workflow.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.workflow.constant.WfConstants;
@@ -24,6 +25,10 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class WfEventService {
+
+    /** 执行租约（分钟）：超过该时间仍为 RUNNING 视为执行者已宕机，可回收重试 */
+    private static final int EXECUTE_LOCK_MINUTES = 10;
+    private static final String LOCK_OWNER = "worker-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
 
     private final WfEventMapper eventMapper;
     private final WfInstanceMapper instanceMapper;
@@ -71,12 +76,46 @@ public class WfEventService {
     }
 
     public void retryDueEvents() {
+        recoverStaleRunning();
         List<WfEvent> events = eventMapper.selectList(new LambdaQueryWrapper<WfEvent>()
                 .in(WfEvent::getStatus, WfConstants.EVENT_PENDING, WfConstants.EVENT_RETRY)
                 .le(WfEvent::getNextRetryTime, LocalDateTime.now())
+                .orderByAsc(WfEvent::getNextRetryTime)
                 .last("LIMIT 20"));
         for (WfEvent event : events) {
             execute(event.getId());
+        }
+    }
+
+    /**
+     * 回收执行租约已过期的 RUNNING 事件（如执行过程中实例宕机），重新放回重试队列
+     */
+    public void recoverStaleRunning() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime fallbackBefore = now.minusMinutes(EXECUTE_LOCK_MINUTES);
+        List<WfEvent> stale = eventMapper.selectList(new LambdaQueryWrapper<WfEvent>()
+                .eq(WfEvent::getStatus, WfConstants.EVENT_RUNNING)
+                .and(w -> w.lt(WfEvent::getLockExpireTime, now)
+                        .or(s -> s.isNull(WfEvent::getLockExpireTime)
+                                .isNotNull(WfEvent::getLastExecuteTime)
+                                .lt(WfEvent::getLastExecuteTime, fallbackBefore)))
+                .orderByAsc(WfEvent::getId)
+                .last("LIMIT 20"));
+        for (WfEvent event : stale) {
+            int retry = (event.getRetryCount() == null ? 0 : event.getRetryCount()) + 1;
+            event.setRetryCount(retry);
+            event.setErrorMsg(trim("执行超时，已自动回收重试"));
+            if (retry >= (event.getMaxRetryCount() == null ? 5 : event.getMaxRetryCount())) {
+                event.setStatus(WfConstants.EVENT_DEAD);
+            } else {
+                event.setStatus(WfConstants.EVENT_RETRY);
+                event.setNextRetryTime(now);
+            }
+            if (eventMapper.updateById(event) > 0) {
+                log.warn("回收超时事件 eventId={} retry={} status={}", event.getId(), retry, event.getStatus());
+            } else {
+                log.warn("回收超时事件更新冲突，跳过 eventId={}", event.getId());
+            }
         }
     }
 
@@ -88,8 +127,11 @@ public class WfEventService {
         if (event.getStatus() != null && (event.getStatus() == WfConstants.EVENT_SUCCESS || event.getStatus() == WfConstants.EVENT_DEAD)) {
             return;
         }
+        LocalDateTime now = LocalDateTime.now();
         event.setStatus(WfConstants.EVENT_RUNNING);
-        event.setLastExecuteTime(LocalDateTime.now());
+        event.setLastExecuteTime(now);
+        event.setLockOwner(LOCK_OWNER);
+        event.setLockExpireTime(now.plusMinutes(EXECUTE_LOCK_MINUTES));
         // 乐观锁抢占执行权：并发场景下更新失败说明事件已被其他线程/实例处理
         if (eventMapper.updateById(event) <= 0) {
             return;
@@ -104,34 +146,63 @@ public class WfEventService {
             if (WfConstants.HANDLER_ROLE_APPLY.equals(event.getHandlerKey())) {
                 roleApplyService.grant(instance);
             }
-            event.setStatus(WfConstants.EVENT_SUCCESS);
-            event.setCompleteTime(LocalDateTime.now());
-            event.setErrorMsg(null);
-            eventMapper.updateById(event);
             instance.setBusinessStatus(WfConstants.BIZ_SUCCESS);
             UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
+            markSuccess(event);
             messageService.send(instance.getId(), null, null, WfConstants.MSG_BIZ,
                     "授权已生效", instance.getTitle() + " 已完成业务处理",
                     null, "系统", instance.getStarterId(), instance.getStarterName(),
                     "biz:" + instance.getId());
         } catch (Exception e) {
-            log.warn("工作流业务事件执行失败 eventId={} msg={}", eventId, e.getMessage());
-            int retry = event.getRetryCount() == null ? 0 : event.getRetryCount();
-            retry++;
-            event.setRetryCount(retry);
-            event.setErrorMsg(trim(e.getMessage()));
-            if (retry >= (event.getMaxRetryCount() == null ? 5 : event.getMaxRetryCount())) {
-                event.setStatus(WfConstants.EVENT_DEAD);
-            } else {
-                event.setStatus(WfConstants.EVENT_RETRY);
-                event.setNextRetryTime(LocalDateTime.now().plusMinutes(Math.min(retry, 5)));
+            String errorMsg = trim(e.getMessage());
+            log.warn("工作流业务事件执行失败 eventId={} msg={}", eventId, errorMsg);
+            markFailed(eventId, errorMsg);
+            if (event.getInstanceId() != null) {
+                WfInstance latest = instanceMapper.selectById(event.getInstanceId());
+                if (latest != null) {
+                    latest.setBusinessStatus(WfConstants.BIZ_FAILED);
+                    latest.setErrorMsg(errorMsg);
+                    instanceMapper.updateById(latest);
+                }
             }
-            eventMapper.updateById(event);
-            if (instance != null) {
-                instance.setBusinessStatus(WfConstants.BIZ_FAILED);
-                instance.setErrorMsg(trim(e.getMessage()));
-                instanceMapper.updateById(instance);
-            }
+        }
+    }
+
+    /** 成功状态回写：显式清空历史 error_msg，并按乐观锁版本号更新 */
+    private void markSuccess(WfEvent event) {
+        LocalDateTime completeTime = LocalDateTime.now();
+        int currentVersion = event.getLockVersion() == null ? 0 : event.getLockVersion();
+        int nextVersion = currentVersion + 1;
+        UpdateUtils.requireUpdated(eventMapper.update(null, new LambdaUpdateWrapper<WfEvent>()
+                .eq(WfEvent::getId, event.getId())
+                .eq(WfEvent::getLockVersion, currentVersion)
+                .set(WfEvent::getStatus, WfConstants.EVENT_SUCCESS)
+                .set(WfEvent::getCompleteTime, completeTime)
+                .set(WfEvent::getErrorMsg, null)
+                .set(WfEvent::getLockVersion, nextVersion)));
+        event.setStatus(WfConstants.EVENT_SUCCESS);
+        event.setCompleteTime(completeTime);
+        event.setErrorMsg(null);
+        event.setLockVersion(nextVersion);
+    }
+
+    /** 失败状态回写：基于最新记录重算重试次数，避免使用过期实体版本 */
+    private void markFailed(Long eventId, String errorMsg) {
+        WfEvent latest = eventMapper.selectById(eventId);
+        if (latest == null || latest.getStatus() == null || latest.getStatus() != WfConstants.EVENT_RUNNING) {
+            return;
+        }
+        int retry = (latest.getRetryCount() == null ? 0 : latest.getRetryCount()) + 1;
+        latest.setRetryCount(retry);
+        latest.setErrorMsg(errorMsg);
+        if (retry >= (latest.getMaxRetryCount() == null ? 5 : latest.getMaxRetryCount())) {
+            latest.setStatus(WfConstants.EVENT_DEAD);
+        } else {
+            latest.setStatus(WfConstants.EVENT_RETRY);
+            latest.setNextRetryTime(LocalDateTime.now().plusMinutes(Math.min(retry, 5)));
+        }
+        if (eventMapper.updateById(latest) <= 0) {
+            log.warn("事件失败状态回写冲突，将由超时回收处理 eventId={}", eventId);
         }
     }
 

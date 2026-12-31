@@ -12,9 +12,11 @@ import com.example.permission.modules.workflow.dto.WfPageQuery;
 import com.example.permission.modules.workflow.dto.WfPublishDTO;
 import com.example.permission.modules.workflow.service.RoleApplyService;
 import com.example.permission.modules.workflow.service.WfAdminService;
+import com.example.permission.modules.workflow.service.WfDetailAssembler;
 import com.example.permission.modules.workflow.service.WfIncidentService;
-import com.example.permission.modules.workflow.service.WfQueryService;
+import com.example.permission.modules.workflow.service.WfOptionService;
 import com.example.permission.modules.workflow.service.WfTaskActionService;
+import com.example.permission.modules.workflow.service.WfWorkbenchQueryService;
 import com.example.permission.modules.workflow.vo.WfCategoryVO;
 import com.example.permission.modules.workflow.vo.WfDefinitionVO;
 import com.example.permission.modules.workflow.vo.WfDefinitionVersionVO;
@@ -49,7 +51,9 @@ import java.util.Map;
 public class WfAdminController {
 
     private final WfAdminService adminService;
-    private final WfQueryService queryService;
+    private final WfWorkbenchQueryService queryService;
+    private final WfDetailAssembler detailAssembler;
+    private final WfOptionService optionService;
     private final WfTaskActionService taskActionService;
     private final WfIncidentService incidentService;
     private final RoleApplyService roleApplyService;
@@ -175,7 +179,7 @@ public class WfAdminController {
     @GetMapping("/instances/{id}")
     @PreAuthorize("@ss.hasPermi('workflow:instance:query')")
     public R<WfDetailVO> instanceDetail(@PathVariable Long id) {
-        return R.ok(queryService.detail(id));
+        return R.ok(detailAssembler.detail(id));
     }
 
     @PostMapping("/instances/{id}/terminate")
@@ -190,20 +194,20 @@ public class WfAdminController {
     @GetMapping("/options/users")
     @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
     public R<List<WfOptionVO>> users() {
-        return R.ok(queryService.userOptions());
+        return R.ok(optionService.userOptions());
     }
 
     @Operation(summary = "流程设计可选角色")
     @GetMapping("/options/roles")
     @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
     public R<List<WfOptionVO>> roles() {
-        return R.ok(queryService.roleAdminOptions());
+        return R.ok(optionService.roleAdminOptions());
     }
 
     @PostMapping("/definitions/preview-assignees")
     @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
     public R<List<WfOptionVO>> preview(@RequestBody Map<String, Object> body) {
-        return R.ok(queryService.previewAssignees(body));
+        return R.ok(optionService.previewAssignees(body));
     }
 
     @GetMapping("/incidents")

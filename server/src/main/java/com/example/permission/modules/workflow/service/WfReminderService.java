@@ -24,9 +24,21 @@ public class WfReminderService {
     public void scan() {
         delegationService.expireDue();
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime escalateBefore = now.minusHours(24);
         List<WfTask> tasks = taskMapper.selectList(new LambdaQueryWrapper<WfTask>()
                 .eq(WfTask::getStatus, WfConstants.TASK_PENDING)
                 .isNotNull(WfTask::getDueTime)
+                // 只捞取已到提醒条件的任务，避免未到期任务占满 LIMIT 造成后面的任务永远扫不到
+                .and(w -> w
+                        .and(stage0 -> stage0
+                                .and(st -> st.isNull(WfTask::getRemindStage).or().eq(WfTask::getRemindStage, 0))
+                                .and(t -> t
+                                        .and(ex -> ex.isNotNull(WfTask::getRemindBeforeTime)
+                                                .le(WfTask::getRemindBeforeTime, now))
+                                        .or(du -> du.le(WfTask::getDueTime, now))))
+                        .or(stage1 -> stage1.eq(WfTask::getRemindStage, 1).le(WfTask::getDueTime, now))
+                        .or(stage2 -> stage2.eq(WfTask::getRemindStage, 2).lt(WfTask::getDueTime, escalateBefore)))
+                .orderByAsc(WfTask::getDueTime)
                 .last("LIMIT 100"));
         for (WfTask task : tasks) {
             WfInstance instance = instanceMapper.selectById(task.getInstanceId());

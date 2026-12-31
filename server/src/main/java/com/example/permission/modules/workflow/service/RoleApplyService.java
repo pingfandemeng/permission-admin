@@ -5,8 +5,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
-import com.example.permission.common.util.UpdateUtils;
+import com.example.permission.common.util.NumberUtils;
 import com.example.permission.common.util.TxAfterCommit;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.role.entity.SysRole;
 import com.example.permission.modules.system.role.mapper.RoleMapper;
 import com.example.permission.modules.system.user.entity.SysUser;
@@ -56,9 +57,9 @@ public class RoleApplyService {
         if (formData == null) {
             throw new ServiceException("请填写角色申请内容");
         }
-        Long roleId = toLong(formData.get("roleId"));
+        Long roleId = NumberUtils.toLong(formData.get("roleId"));
         String reason = formData.get("reason") == null ? "" : String.valueOf(formData.get("reason")).trim();
-        Integer grantType = toInt(formData.get("grantType"), 1);
+        Integer grantType = NumberUtils.toInt(formData.get("grantType"), 1);
         if (roleId == null) {
             throw new ServiceException("请选择申请角色");
         }
@@ -122,7 +123,7 @@ public class RoleApplyService {
     @Transactional(rollbackFor = Exception.class)
     public void grant(WfInstance instance) {
         Map<String, Object> form = wfJson.readMap(instance.getFormData());
-        Long roleId = toLong(form.get("roleId"));
+        Long roleId = NumberUtils.toLong(form.get("roleId"));
         SysUser user = userMapper.selectById(instance.getStarterId());
         SysRole role = roleId == null ? null : roleMapper.selectById(roleId);
         if (user == null || !Constants.STATUS_NORMAL.equals(user.getStatus())) {
@@ -142,7 +143,7 @@ public class RoleApplyService {
         if (exists != null && Integer.valueOf(WfConstants.GRANT_ACTIVE).equals(exists.getStatus())) {
             return;
         }
-        int grantType = toInt(form.get("grantType"), 1);
+        int grantType = NumberUtils.toInt(form.get("grantType"), 1);
         LocalDateTime expireTime = grantType == 2 ? parseTime(form.get("expireTime")) : null;
         if (grantType == 2 && (expireTime == null || !expireTime.isAfter(LocalDateTime.now()))) {
             throw new ServiceException("临时授权已过期，不能再生效");
@@ -256,28 +257,6 @@ public class RoleApplyService {
 
     private String displayName(SysUser user) {
         return StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername();
-    }
-
-    private Long toLong(Object value) {
-        if (value == null || "".equals(String.valueOf(value))) {
-            return null;
-        }
-        try {
-            return Long.valueOf(String.valueOf(value));
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private int toInt(Object value, int defaultValue) {
-        if (value == null || "".equals(String.valueOf(value))) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(String.valueOf(value));
-        } catch (Exception e) {
-            return defaultValue;
-        }
     }
 
     private LocalDateTime parseTime(Object value) {
