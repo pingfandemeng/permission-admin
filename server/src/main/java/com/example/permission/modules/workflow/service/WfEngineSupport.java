@@ -134,6 +134,8 @@ public class WfEngineSupport {
     public void finish(WfInstance instance, int status, String reason) {
         LocalDateTime now = LocalDateTime.now();
         Long duration = instance.getStartTime() == null ? null : Duration.between(instance.getStartTime(), now).toMillis();
+        int currentVersion = nvl(instance.getLockVersion());
+        int nextVersion = currentVersion + 1;
         instance.setStatus(status);
         instance.setEndTime(now);
         instance.setEndReason(reason);
@@ -141,9 +143,10 @@ public class WfEngineSupport {
         instance.setCurrentNodeName(null);
         instance.setCurrentNodeRunId(null);
         instance.setDuration(duration);
-        // updateById 默认忽略 null，结束时必须显式清空当前节点
-        instanceMapper.update(null, new LambdaUpdateWrapper<WfInstance>()
+        // updateById 默认忽略 null，结束时必须显式清空当前节点；同时按乐观锁版本号更新
+        int updated = instanceMapper.update(null, new LambdaUpdateWrapper<WfInstance>()
                 .eq(WfInstance::getId, instance.getId())
+                .eq(WfInstance::getLockVersion, currentVersion)
                 .set(WfInstance::getStatus, status)
                 .set(WfInstance::getEndTime, now)
                 .set(WfInstance::getEndReason, reason)
@@ -151,7 +154,12 @@ public class WfEngineSupport {
                 .set(WfInstance::getCurrentNodeId, null)
                 .set(WfInstance::getCurrentNodeName, null)
                 .set(WfInstance::getCurrentNodeRunId, null)
-                .set(WfInstance::getBusinessStatus, instance.getBusinessStatus()));
+                .set(WfInstance::getBusinessStatus, instance.getBusinessStatus())
+                .set(WfInstance::getLockVersion, nextVersion));
+        if (updated <= 0) {
+            throw new ServiceException("流程实例已被修改，请刷新后重试");
+        }
+        instance.setLockVersion(nextVersion);
     }
 
     public void hang(WfInstance instance, String message) {

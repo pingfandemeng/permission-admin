@@ -132,7 +132,7 @@ public class WfAdminService {
         checkFormKey(dto.getFormKey(), id);
         fillForm(form, dto, false);
         form.setFormVersion((form.getFormVersion() == null ? 1 : form.getFormVersion()) + 1);
-        formMapper.updateById(form);
+        requireUpdated(formMapper.updateById(form));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -200,7 +200,7 @@ public class WfAdminService {
         if (definition.getCurrentVersion() != null && definition.getCurrentVersion() > 0) {
             definition.setPublishStatus(WfConstants.PUBLISH_DIRTY);
         }
-        definitionMapper.updateById(definition);
+        requireUpdated(definitionMapper.updateById(definition));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -246,7 +246,7 @@ public class WfAdminService {
         definition.setCurrentVersionId(version.getId());
         definition.setPublishStatus(WfConstants.PUBLISH_DONE);
         definition.setPublishTime(LocalDateTime.now());
-        definitionMapper.updateById(definition);
+        requireUpdated(definitionMapper.updateById(definition));
         return version.getId();
     }
 
@@ -368,5 +368,11 @@ public class WfAdminService {
             throw new ServiceException("流程分类不存在");
         }
         return category;
+    }
+
+    private void requireUpdated(int updated) {
+        if (updated <= 0) {
+            throw new ServiceException("数据已被修改，请刷新后重试");
+        }
     }
 }

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Set;
 
 /**
@@ -136,31 +135,4 @@ public class ProcessGraphParser {
         visiting.remove(nodeId);
     }
 
-    public boolean reachableEnd(ProcessGraph graph) {
-        Set<String> seen = new HashSet<String>();
-        return reach(graph, graph.getStart().getId(), seen);
-    }
-
-    private boolean reach(ProcessGraph graph, String nodeId, Set<String> seen) {
-        if (!seen.add(nodeId)) {
-            return false;
-        }
-        ProcessNode node = graph.require(nodeId);
-        if ("end".equals(node.getType())) {
-            return true;
-        }
-        if ("condition".equals(node.getType())) {
-            for (ProcessBranch branch : node.getBranches()) {
-                if (reach(graph, branch.getNext(), seen)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return StringUtils.hasText(node.getNext()) && reach(graph, node.getNext(), seen);
-    }
-
-    public Iterator<ProcessNode> iterator(ProcessGraph graph) {
-        return graph.getNodes().values().iterator();
-    }
 }

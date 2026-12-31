@@ -7,7 +7,6 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -15,9 +14,6 @@ public interface WfSupportMapper {
 
     @Select("SELECT COUNT(1) FROM sys_user_role WHERE user_id = #{userId} AND role_id = #{roleId}")
     int countUserRole(@Param("userId") Long userId, @Param("roleId") Long roleId);
-
-    @Select("SELECT create_time FROM sys_user_role WHERE user_id = #{userId} AND role_id = #{roleId}")
-    LocalDateTime selectUserRoleCreateTime(@Param("userId") Long userId, @Param("roleId") Long roleId);
 
     @Insert("INSERT IGNORE INTO sys_user_role (user_id, role_id) VALUES (#{userId}, #{roleId})")
     int insertUserRole(@Param("userId") Long userId, @Param("roleId") Long roleId);

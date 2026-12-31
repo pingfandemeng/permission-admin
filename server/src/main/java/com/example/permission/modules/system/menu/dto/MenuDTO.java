@@ -27,12 +27,16 @@ public class MenuDTO {
     @Pattern(regexp = "^[MCF]$", message = "菜单类型只能是 M/C/F")
     private String menuType;
 
+    @Size(max = 128, message = "路由地址不能超过 128 个字符")
     private String path;
 
+    @Size(max = 128, message = "组件路径不能超过 128 个字符")
     private String component;
 
+    @Size(max = 100, message = "权限标识不能超过 100 个字符")
     private String perms;
 
+    @Size(max = 64, message = "图标不能超过 64 个字符")
     private String icon;
 
     private Integer sort = 0;

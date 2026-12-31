@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -45,6 +46,7 @@ public class WfInstance {
     private Long duration;
     private String endReason;
     private String errorMsg;
+    @Version
     private Integer lockVersion;
     private String extData;
     @TableField(fill = FieldFill.INSERT)

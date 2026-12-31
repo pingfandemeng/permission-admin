@@ -89,7 +89,10 @@ public class WfEventService {
         }
         event.setStatus(WfConstants.EVENT_RUNNING);
         event.setLastExecuteTime(LocalDateTime.now());
-        eventMapper.updateById(event);
+        // 乐观锁抢占执行权：并发场景下更新失败说明事件已被其他线程/实例处理
+        if (eventMapper.updateById(event) <= 0) {
+            return;
+        }
         WfInstance instance = instanceMapper.selectById(event.getInstanceId());
         try {
             if (instance == null) {

@@ -164,8 +164,8 @@ public class RoleApplyService {
         grant.setExpireTime(expireTime);
         grant.setGrantTime(now);
         grant.setStatus(WfConstants.GRANT_ACTIVE);
-        grant.setLockVersion(0);
         if (exists == null) {
+            grant.setLockVersion(0);
             grantMapper.insert(grant);
         } else {
             grantMapper.updateById(grant);

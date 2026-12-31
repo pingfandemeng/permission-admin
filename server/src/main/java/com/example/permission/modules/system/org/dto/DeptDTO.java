@@ -17,6 +17,7 @@ public class DeptDTO {
     private String deptCode;
     private Integer sort;
     private Integer status;
+    @Size(max = 255, message = "备注不能超过 255 个字符")
     private String remark;
     private List<Long> leaderIds;
 }

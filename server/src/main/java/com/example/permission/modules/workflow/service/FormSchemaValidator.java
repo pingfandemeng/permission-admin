@@ -9,7 +9,6 @@ import org.springframework.util.StringUtils;
 
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -134,9 +133,5 @@ public class FormSchemaValidator {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? "" : value.asText("");
-    }
-
-    public Iterator<String> iterator(Set<String> keys) {
-        return keys.iterator();
     }
 }

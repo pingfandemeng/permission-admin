@@ -161,7 +161,7 @@ public class WfAdminController {
     @PostMapping("/definitions/{id}/publish")
     @PreAuthorize("@ss.hasPermi('workflow:definition:publish')")
     @OperLog(title = "流程定义", businessType = Constants.BUSINESS_UPDATE)
-    public R<Long> publish(@PathVariable Long id, @RequestBody(required = false) WfPublishDTO dto) {
+    public R<Long> publish(@PathVariable Long id, @Validated @RequestBody(required = false) WfPublishDTO dto) {
         return R.ok(adminService.publish(id, dto == null ? null : dto.getVersionDesc()));
     }
 
@@ -186,7 +186,7 @@ public class WfAdminController {
     @PostMapping("/instances/{id}/terminate")
     @PreAuthorize("@ss.hasPermi('workflow:instance:terminate')")
     @OperLog(title = "流程实例", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> terminate(@PathVariable Long id, @RequestBody WfActionDTO dto) {
+    public R<Void> terminate(@PathVariable Long id, @Validated @RequestBody WfActionDTO dto) {
         taskActionService.terminate(id, dto);
         return R.ok();
     }
@@ -257,7 +257,7 @@ public class WfAdminController {
     @PostMapping("/incidents/{id}/close")
     @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
     @OperLog(title = "流程异常", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> close(@PathVariable Long id, @RequestBody WfActionDTO dto) {
+    public R<Void> close(@PathVariable Long id, @Validated @RequestBody WfActionDTO dto) {
         incidentService.close(id, dto == null ? null : dto.getReason());
         return R.ok();
     }
@@ -271,7 +271,7 @@ public class WfAdminController {
     @PostMapping("/grants/{id}/revoke")
     @PreAuthorize("@ss.hasPermi('workflow:grant:revoke')")
     @OperLog(title = "临时授权", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> revokeGrant(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
+    public R<Void> revokeGrant(@PathVariable Long id, @Validated @RequestBody(required = false) WfActionDTO dto) {
         roleApplyService.revoke(id, dto == null ? null : dto.getReason(), SecurityUtils.getUserId());
         return R.ok();
     }

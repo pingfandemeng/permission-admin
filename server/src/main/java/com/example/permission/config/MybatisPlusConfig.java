@@ -3,6 +3,7 @@ package com.example.permission.config;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.example.permission.security.SecurityUtils;
 import org.apache.ibatis.reflection.MetaObject;
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import java.time.LocalDateTime;
 
 /**
- * MyBatis-Plus 配置：分页插件 + 公共字段自动填充
+ * MyBatis-Plus 配置：乐观锁插件 + 分页插件 + 公共字段自动填充
  */
 @Configuration
 public class MybatisPlusConfig {
@@ -20,6 +21,8 @@ public class MybatisPlusConfig {
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+        // 乐观锁插件需在分页插件之前注册
+        interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         PaginationInnerInterceptor pagination = new PaginationInnerInterceptor(DbType.MYSQL);
         pagination.setMaxLimit(500L);
         pagination.setOverflow(false);

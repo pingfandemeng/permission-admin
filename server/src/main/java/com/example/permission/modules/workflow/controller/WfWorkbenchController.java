@@ -92,7 +92,7 @@ public class WfWorkbenchController {
     @PostMapping("/tasks/{id}/approve")
     @PreAuthorize("@ss.hasPermi('workflow:task:approve')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> approve(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
+    public R<Void> approve(@PathVariable Long id, @Validated @RequestBody(required = false) WfActionDTO dto) {
         taskActionService.approve(id, dto == null ? new WfActionDTO() : dto);
         return R.ok();
     }
@@ -100,7 +100,7 @@ public class WfWorkbenchController {
     @PostMapping("/tasks/{id}/reject")
     @PreAuthorize("@ss.hasPermi('workflow:task:reject')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> reject(@PathVariable Long id, @RequestBody WfActionDTO dto) {
+    public R<Void> reject(@PathVariable Long id, @Validated @RequestBody WfActionDTO dto) {
         taskActionService.reject(id, dto);
         return R.ok();
     }
@@ -119,7 +119,7 @@ public class WfWorkbenchController {
     @PostMapping("/instances/{id}/withdraw")
     @PreAuthorize("@ss.hasPermi('workflow:instance:withdraw')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> withdraw(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
+    public R<Void> withdraw(@PathVariable Long id, @Validated @RequestBody(required = false) WfActionDTO dto) {
         taskActionService.withdraw(id, dto);
         return R.ok();
     }
@@ -127,7 +127,7 @@ public class WfWorkbenchController {
     @PostMapping("/instances/{id}/resubmit")
     @PreAuthorize("@ss.hasPermi('workflow:instance:resubmit')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> resubmit(@PathVariable Long id, @RequestBody(required = false) WfResubmitDTO dto) {
+    public R<Void> resubmit(@PathVariable Long id, @Validated @RequestBody(required = false) WfResubmitDTO dto) {
         startService.resubmit(id, dto == null ? new WfResubmitDTO() : dto);
         return R.ok();
     }
@@ -135,7 +135,7 @@ public class WfWorkbenchController {
     @PostMapping("/instances/{id}/urge")
     @PreAuthorize("@ss.hasPermi('workflow:instance:urge')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> urge(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
+    public R<Void> urge(@PathVariable Long id, @Validated @RequestBody(required = false) WfActionDTO dto) {
         taskActionService.urge(id, dto);
         return R.ok();
     }
@@ -143,7 +143,7 @@ public class WfWorkbenchController {
     @PostMapping("/tasks/{id}/return")
     @PreAuthorize("@ss.hasPermi('workflow:task:return')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> returnTask(@PathVariable Long id, @RequestBody WfCollabDTO dto) {
+    public R<Void> returnTask(@PathVariable Long id, @Validated @RequestBody WfCollabDTO dto) {
         collabService.returnTask(id, dto);
         return R.ok();
     }
@@ -151,7 +151,7 @@ public class WfWorkbenchController {
     @PostMapping("/tasks/{id}/transfer")
     @PreAuthorize("@ss.hasPermi('workflow:task:transfer')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> transfer(@PathVariable Long id, @RequestBody WfCollabDTO dto) {
+    public R<Void> transfer(@PathVariable Long id, @Validated @RequestBody WfCollabDTO dto) {
         collabService.transfer(id, dto);
         return R.ok();
     }
@@ -159,7 +159,7 @@ public class WfWorkbenchController {
     @PostMapping("/tasks/{id}/add-sign")
     @PreAuthorize("@ss.hasPermi('workflow:task:addSign')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> addSign(@PathVariable Long id, @RequestBody WfCollabDTO dto) {
+    public R<Void> addSign(@PathVariable Long id, @Validated @RequestBody WfCollabDTO dto) {
         collabService.addSign(id, dto);
         return R.ok();
     }
