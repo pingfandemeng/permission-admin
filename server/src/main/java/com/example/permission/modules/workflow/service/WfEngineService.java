@@ -47,9 +47,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -244,9 +246,6 @@ public class WfEngineService {
             applyFormPatch(instance, version, task, dto);
         }
         LocalDateTime now = LocalDateTime.now();
-        if (pass && completeAfterSignIfNeeded(instance, task, login, dto)) {
-            return;
-        }
         task.setStatus(WfConstants.TASK_DONE);
         task.setResult(pass ? WfConstants.RESULT_APPROVE : WfConstants.RESULT_REJECT);
         task.setOpinion(dto == null ? null : dto.getOpinion());
@@ -755,10 +754,6 @@ public class WfEngineService {
         return WfConstants.ASSIGNEE_DEPT;
     }
 
-    private boolean completeAfterSignIfNeeded(WfInstance instance, WfTask task, LoginUser login, WfActionDTO dto) {
-        return false;
-    }
-
     private void rejectSignGroup(WfTask task) {
         if (task.getSignGroupId() == null) {
             return;
@@ -930,7 +925,8 @@ public class WfEngineService {
         if (Boolean.FALSE.equals(node.getAllowReturn())) {
             throw new ServiceException("当前节点不允许退回");
         }
-        String target = StringUtils.hasText(dto.getTargetNodeId()) ? dto.getTargetNodeId() : "start";
+        String target = StringUtils.hasText(dto.getTargetNodeId()) ? dto.getTargetNodeId().trim() : "start";
+        assertReturnTarget(instance, graph, task, target);
         cancelOpenTasks(instance.getId(), "审批退回");
         WfNodeInstance nodeInstance = nodeMapper.selectOne(new LambdaQueryWrapper<WfNodeInstance>()
                 .eq(WfNodeInstance::getNodeRunId, task.getNodeRunId()).last("LIMIT 1"));
@@ -1142,6 +1138,61 @@ public class WfEngineService {
             return;
         }
         throw new ServiceException("当前异常不能自动重试");
+    }
+
+    public List<Map<String, Object>> returnTargets(Long instanceId, String currentNodeId) {
+        WfInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null) {
+            throw new ServiceException("流程实例不存在");
+        }
+        WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
+        ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        List<Map<String, Object>> targets = new ArrayList<Map<String, Object>>();
+        Map<String, Object> startTarget = new LinkedHashMap<String, Object>();
+        startTarget.put("id", "start");
+        startTarget.put("name", "发起人");
+        targets.add(startTarget);
+        List<WfNodeInstance> nodes = nodeMapper.selectList(new LambdaQueryWrapper<WfNodeInstance>()
+                .eq(WfNodeInstance::getInstanceId, instanceId)
+                .eq(WfNodeInstance::getNodeType, "approve")
+                .orderByAsc(WfNodeInstance::getId));
+        Set<String> seen = new HashSet<String>();
+        for (WfNodeInstance node : nodes) {
+            if (node.getNodeId() == null || node.getNodeId().equals(currentNodeId) || !seen.add(node.getNodeId())) {
+                continue;
+            }
+            if (!graph.getNodes().containsKey(node.getNodeId())) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<String, Object>();
+            item.put("id", node.getNodeId());
+            item.put("name", node.getNodeName());
+            targets.add(item);
+        }
+        return targets;
+    }
+
+    private void assertReturnTarget(WfInstance instance, ProcessGraph graph, WfTask task, String target) {
+        if ("start".equals(target) || graph.getStart().getId().equals(target)) {
+            return;
+        }
+        if (!graph.getNodes().containsKey(target)) {
+            throw new ServiceException("退回目标节点不存在");
+        }
+        ProcessNode targetNode = graph.require(target);
+        if (!"approve".equals(targetNode.getType())) {
+            throw new ServiceException("只能退回到发起人或已审批过的节点");
+        }
+        if (target.equals(task.getNodeId())) {
+            throw new ServiceException("不能退回到当前节点");
+        }
+        Long visited = nodeMapper.selectCount(new LambdaQueryWrapper<WfNodeInstance>()
+                .eq(WfNodeInstance::getInstanceId, instance.getId())
+                .eq(WfNodeInstance::getNodeId, target)
+                .eq(WfNodeInstance::getNodeType, "approve"));
+        if (visited == null || visited == 0) {
+            throw new ServiceException("只能退回到已经走过的审批节点");
+        }
     }
 
     private WfTask requirePendingTask(Long taskId, LoginUser login) {

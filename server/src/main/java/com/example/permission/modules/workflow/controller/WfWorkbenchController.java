@@ -163,6 +163,7 @@ public class WfWorkbenchController {
     }
 
     @GetMapping("/options/users")
+    @PreAuthorize("@ss.hasAnyPermi('workflow:task:transfer','workflow:task:addSign','workflow:delegation:manage','workflow:instance:start','workflow:definition:edit')")
     public R<List<WfOptionVO>> users() {
         return R.ok(queryService.userOptions());
     }

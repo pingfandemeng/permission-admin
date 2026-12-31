@@ -26,9 +26,9 @@
       <div v-if="detail.canApprove" class="actions">
         <el-input v-model="opinion" type="textarea" :rows="3" placeholder="审批意见，拒绝/退回时必填" />
         <div class="btns">
-          <el-button @click="onReturn">退回</el-button>
-          <el-button @click="openTransfer">转办</el-button>
-          <el-button @click="openSign">加签</el-button>
+          <el-button v-if="detail.canReturn" @click="onReturn">退回</el-button>
+          <el-button v-if="detail.canTransfer" @click="openTransfer">转办</el-button>
+          <el-button v-if="detail.canAddSign" @click="openSign">加签</el-button>
           <el-button type="danger" @click="onReject">拒绝</el-button>
           <el-button type="primary" @click="onApprove">同意</el-button>
         </div>
@@ -87,7 +87,7 @@ const users = ref([])
 const editForm = ref({})
 const detail = reactive({
   instance: null, formData: {}, formSchema: null, fieldAccess: {}, histories: [],
-  canApprove: false, canWithdraw: false, canUrge: false, canResubmit: false, myTaskId: null, formRevision: 0
+  canApprove: false, canReturn: false, canTransfer: false, canAddSign: false, canWithdraw: false, canUrge: false, canResubmit: false, myTaskId: null, formRevision: 0
 })
 const transfer = reactive({ visible: false, userId: null, reason: '' })
 const sign = reactive({ visible: false, signType: 'before', userIds: [], reason: '' })
@@ -114,7 +114,7 @@ async function open(instanceId) {
     const data = await instanceDetail(instanceId)
     Object.assign(detail, data || {})
     editForm.value = { ...(data.formData || {}) }
-    users.value = (await workbenchUsers()) || []
+    users.value = []
   } finally {
     loading.value = false
   }
@@ -152,7 +152,15 @@ async function onReturn() {
   visible.value = false
   emit('changed')
 }
-function openTransfer() { transfer.userId = null; transfer.reason = ''; transfer.visible = true }
+async function ensureUsers() {
+  if (!users.value.length) users.value = (await workbenchUsers()) || []
+}
+async function openTransfer() {
+  await ensureUsers()
+  transfer.userId = null
+  transfer.reason = ''
+  transfer.visible = true
+}
 async function onTransfer() {
   await transferTask(detail.myTaskId, { targetUserId: transfer.userId, reason: transfer.reason })
   ElMessage.success('已转办')
@@ -160,7 +168,13 @@ async function onTransfer() {
   visible.value = false
   emit('changed')
 }
-function openSign() { sign.userIds = []; sign.reason = ''; sign.signType = 'before'; sign.visible = true }
+async function openSign() {
+  await ensureUsers()
+  sign.userIds = []
+  sign.reason = ''
+  sign.signType = 'before'
+  sign.visible = true
+}
 async function onSign() {
   await addSignTask(detail.myTaskId, { userIds: sign.userIds, signType: sign.signType, reason: sign.reason })
   ElMessage.success('已加签')

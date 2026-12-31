@@ -54,6 +54,7 @@ public class WfQueryService {
     private final FieldPolicyService fieldPolicyService;
     private final FormSchemaValidator formSchemaValidator;
     private final com.example.permission.modules.workflow.engine.ProcessGraphParser graphParser;
+    private final WfEngineService engineService;
 
     public List<WfDefinition> startable() {
         LoginUser login = requireLogin();
@@ -269,17 +270,23 @@ public class WfQueryService {
         vo.setCanWithdraw(login.getUserId().equals(instance.getStarterId())
                 && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RUNNING
                 && (handled == null || handled == 0));
-        vo.setCanReturn(vo.isCanApprove());
-        vo.setCanTransfer(vo.isCanApprove());
-        vo.setCanAddSign(vo.isCanApprove());
+        boolean nodeAllowsReturn = true;
+        boolean nodeAllowsTransfer = true;
+        boolean nodeAllowsAddSign = true;
+        if (myTask != null && version != null) {
+            com.example.permission.modules.workflow.engine.ProcessNode current =
+                    graphParser.parse(version.getProcessConfig()).require(myTask.getNodeId());
+            nodeAllowsReturn = !Boolean.FALSE.equals(current.getAllowReturn());
+            nodeAllowsTransfer = !Boolean.FALSE.equals(current.getAllowTransfer());
+            nodeAllowsAddSign = !Boolean.FALSE.equals(current.getAllowAddSign());
+        }
+        vo.setCanReturn(vo.isCanApprove() && nodeAllowsReturn);
+        vo.setCanTransfer(vo.isCanApprove() && nodeAllowsTransfer);
+        vo.setCanAddSign(vo.isCanApprove() && nodeAllowsAddSign);
         vo.setCanUrge(starter && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RUNNING);
         vo.setCanResubmit(starter && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RETURNED);
-        java.util.List<java.util.Map<String, Object>> targets = new java.util.ArrayList<java.util.Map<String, Object>>();
-        java.util.Map<String, Object> startTarget = new java.util.LinkedHashMap<String, Object>();
-        startTarget.put("id", "start");
-        startTarget.put("name", "发起人");
-        targets.add(startTarget);
-        vo.setReturnTargets(targets);
+        vo.setReturnTargets(vo.isCanReturn() ? engineService.returnTargets(instanceId, myTask.getNodeId())
+                : new java.util.ArrayList<java.util.Map<String, Object>>());
         return vo;
     }
 

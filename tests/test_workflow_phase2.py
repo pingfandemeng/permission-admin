@@ -84,6 +84,22 @@ def main():
     if not admin:
         return 1
 
+    no_perm_role = "np" + str(int(time.time()))[-8:]
+    http("POST", "/system/roles", {
+        "roleName": "无流程权限", "roleKey": no_perm_role, "sort": 30, "status": 0
+    }, token=admin)
+    role_rows = ((http("GET", "/system/roles?pageNum=1&pageSize=20&roleKey=" + no_perm_role, token=admin).get("data") or {}).get("rows")) or []
+    no_perm_role_id = role_rows[0]["id"] if role_rows else None
+    stranger = "ns" + str(int(time.time()))[-8:]
+    ensure_user(admin, stranger, "无权限用户", [no_perm_role_id] if no_perm_role_id else [2])
+    stranger_token = ready_token(stranger, "Test@12345")
+    denied_users = http("GET", "/workflow/options/users", token=stranger_token)
+    denied_depts = http("GET", "/system/depts/options", token=stranger_token)
+    denied_posts = http("GET", "/system/posts/options", token=stranger_token)
+    ok(denied_users.get("code") == 403, "无权限用户不能枚举用户: %s" % denied_users.get("msg"))
+    ok(denied_depts.get("code") == 403, "无权限用户不能读取部门选项: %s" % denied_depts.get("msg"))
+    ok(denied_posts.get("code") == 403, "无权限用户不能读取岗位选项: %s" % denied_posts.get("msg"))
+
     depts = http("GET", "/system/depts", token=admin)
     ok(depts.get("code") == 200 and depts.get("data"), "组织架构可查询")
     posts = http("GET", "/system/posts?pageNum=1&pageSize=10", token=admin)
@@ -139,6 +155,12 @@ def main():
     form = ((detail.get("data") or {}).get("formData") or {})
     ok("purpose" in form and "assetNo" not in form, "负责人可见用途但不可见资产编号")
     ok("SECRET_" + stamp in json.dumps(detail, ensure_ascii=False), "负责人详情包含用途")
+    ok((detail.get("data") or {}).get("canReturn") is True, "负责人详情允许退回")
+
+    bad_return = http("POST", "/workflow/tasks/%s/return" % task["id"], {"reason": "恶意退回", "targetNodeId": "end"}, token=lead_token)
+    ok(bad_return.get("code") == 400, "不能退回到结束节点: %s" % bad_return.get("msg"))
+    still = http("GET", "/workflow/instances/%s" % instance_id, token=app_token)
+    ok((((still.get("data") or {}).get("instance") or {}).get("status") == 1), "非法退回后流程仍在审批中")
 
     returned = http("POST", "/workflow/tasks/%s/return" % task["id"], {"reason": "请补充用途", "targetNodeId": "start"}, token=lead_token)
     ok(returned.get("code") == 200, "退回发起人: %s" % returned.get("msg"))

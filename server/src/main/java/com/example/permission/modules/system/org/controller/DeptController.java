@@ -38,6 +38,7 @@ public class DeptController {
     }
 
     @GetMapping("/options")
+    @PreAuthorize("@ss.hasAnyPermi('system:dept:list','system:user:list','system:user:edit','workflow:instance:start','workflow:definition:edit')")
     public R<List<SysDept>> options() {
         return R.ok(orgService.enabledDepts());
     }

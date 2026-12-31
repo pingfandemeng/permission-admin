@@ -41,6 +41,7 @@ public class PostController {
     }
 
     @GetMapping("/options")
+    @PreAuthorize("@ss.hasAnyPermi('system:post:list','system:user:list','system:user:edit','workflow:instance:start','workflow:definition:edit')")
     public R<List<SysPost>> options() {
         return R.ok(orgService.postOptions());
     }
