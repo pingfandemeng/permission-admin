@@ -3,6 +3,7 @@ package com.example.permission.modules.workflow.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.workflow.constant.WfConstants;
 import com.example.permission.modules.workflow.dto.WfActionDTO;
@@ -107,7 +108,7 @@ public class WfEngineSupport {
         for (WfTask task : tasks) {
             task.setStatus(WfConstants.TASK_CANCELLED);
             task.setCancelReason(reason);
-            taskMapper.updateById(task);
+            UpdateUtils.requireUpdated(taskMapper.updateById(task));
         }
     }
 
@@ -118,7 +119,7 @@ public class WfEngineSupport {
         for (WfTask task : tasks) {
             task.setStatus(WfConstants.TASK_CANCELLED);
             task.setCancelReason(reason);
-            taskMapper.updateById(task);
+            UpdateUtils.requireUpdated(taskMapper.updateById(task));
         }
     }
 
@@ -128,7 +129,7 @@ public class WfEngineSupport {
         if (node.getStartTime() != null) {
             node.setDuration(Duration.between(node.getStartTime(), node.getEndTime()).toMillis());
         }
-        nodeMapper.updateById(node);
+        UpdateUtils.requireUpdated(nodeMapper.updateById(node));
     }
 
     public void finish(WfInstance instance, int status, String reason) {
@@ -165,10 +166,34 @@ public class WfEngineSupport {
     public void hang(WfInstance instance, String message) {
         instance.setStatus(WfConstants.INST_ERROR);
         instance.setErrorMsg(message);
-        instanceMapper.updateById(instance);
+        UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
         writeHistory(instance, null, null, "ERROR", null, null, message,
                 "error-" + instance.getId() + "-" + System.currentTimeMillis(), 1, null);
         incidentService.open(instance, "ENGINE", instance.getTitle(), message, instance.getCurrentNodeId(), null, null);
+    }
+
+    /** 流转到审批节点：显式清空历史 error_msg，并按乐观锁版本更新当前节点 */
+    public void acquireNode(WfInstance instance, String nodeId, String nodeName, String runId) {
+        int currentVersion = nvl(instance.getLockVersion());
+        int nextVersion = currentVersion + 1;
+        int updated = instanceMapper.update(null, new LambdaUpdateWrapper<WfInstance>()
+                .eq(WfInstance::getId, instance.getId())
+                .eq(WfInstance::getLockVersion, currentVersion)
+                .set(WfInstance::getCurrentNodeId, nodeId)
+                .set(WfInstance::getCurrentNodeName, nodeName)
+                .set(WfInstance::getCurrentNodeRunId, runId)
+                .set(WfInstance::getStatus, WfConstants.INST_RUNNING)
+                .set(WfInstance::getErrorMsg, null)
+                .set(WfInstance::getLockVersion, nextVersion));
+        if (updated <= 0) {
+            throw new ServiceException("流程实例已被修改，请刷新后重试");
+        }
+        instance.setCurrentNodeId(nodeId);
+        instance.setCurrentNodeName(nodeName);
+        instance.setCurrentNodeRunId(runId);
+        instance.setStatus(WfConstants.INST_RUNNING);
+        instance.setErrorMsg(null);
+        instance.setLockVersion(nextVersion);
     }
 
     public void writeHistory(WfInstance instance, WfTask task, ProcessNode node, String action,

@@ -2,6 +2,7 @@ package com.example.permission.modules.workflow.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.permission.common.constant.Constants;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.workflow.constant.WfConstants;
@@ -179,12 +180,7 @@ public class WfFlowEngine {
             }
             slot++;
         }
-        instance.setCurrentNodeId(node.getId());
-        instance.setCurrentNodeName(node.getName());
-        instance.setCurrentNodeRunId(runId);
-        instance.setStatus(WfConstants.INST_RUNNING);
-        instance.setErrorMsg(null);
-        instanceMapper.updateById(instance);
+        support.acquireNode(instance, node.getId(), node.getName(), runId);
     }
 
     private void doCc(WfInstance instance, ProcessNode node) {
@@ -301,7 +297,7 @@ public class WfFlowEngine {
         if (version != null) {
             support.applyDue(next, graphParser.parse(version.getProcessConfig()).require(next.getNodeId()));
         }
-        taskMapper.updateById(next);
+        UpdateUtils.requireUpdated(taskMapper.updateById(next));
         WfInstance instance = instanceMapper.selectById(current.getInstanceId());
         messageService.send(instance.getId(), next.getId(), null, WfConstants.MSG_TODO,
                 "待你审批", instance.getTitle(), instance.getStarterId(), instance.getStarterName(),
@@ -315,7 +311,7 @@ public class WfFlowEngine {
         WfSignGroup group = signGroupMapper.selectById(task.getSignGroupId());
         if (group != null) {
             group.setStatus(2);
-            signGroupMapper.updateById(group);
+            UpdateUtils.requireUpdated(signGroupMapper.updateById(group));
         }
     }
 
@@ -334,7 +330,7 @@ public class WfFlowEngine {
             return;
         }
         group.setStatus(1);
-        signGroupMapper.updateById(group);
+        UpdateUtils.requireUpdated(signGroupMapper.updateById(group));
         WfTask parent = taskMapper.selectById(group.getParentTaskId());
         if (parent == null) {
             return;
@@ -342,7 +338,7 @@ public class WfFlowEngine {
         if ("before".equals(group.getSignType())) {
             parent.setStatus(WfConstants.TASK_PENDING);
             parent.setReceiveTime(LocalDateTime.now());
-            taskMapper.updateById(parent);
+            UpdateUtils.requireUpdated(taskMapper.updateById(parent));
             messageService.send(instance.getId(), parent.getId(), null, WfConstants.MSG_TODO,
                     "待你审批", instance.getTitle(), instance.getStarterId(), instance.getStarterName(),
                     parent.getAssigneeId(), parent.getAssigneeName(), "todo:" + parent.getId() + ":resume");
@@ -351,12 +347,12 @@ public class WfFlowEngine {
         parent.setStatus(WfConstants.TASK_DONE);
         parent.setResult(WfConstants.RESULT_APPROVE);
         parent.setHandleTime(LocalDateTime.now());
-        taskMapper.updateById(parent);
+        UpdateUtils.requireUpdated(taskMapper.updateById(parent));
         WfNodeInstance node = nodeMapper.selectOne(new LambdaQueryWrapper<WfNodeInstance>()
                 .eq(WfNodeInstance::getNodeRunId, parent.getNodeRunId()).last("LIMIT 1"));
         if (node != null) {
             node.setApprovedCount(support.nvl(node.getApprovedCount()) + 1);
-            nodeMapper.updateById(node);
+            UpdateUtils.requireUpdated(nodeMapper.updateById(node));
         }
         ProcessGraph graph = graphParser.parse(version.getProcessConfig());
         ProcessNode processNode = graph.require(parent.getNodeId());

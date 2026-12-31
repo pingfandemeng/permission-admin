@@ -3,6 +3,7 @@ package com.example.permission.modules.workflow.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.workflow.constant.WfConstants;
 import com.example.permission.modules.workflow.dto.WfActionDTO;
 import com.example.permission.modules.workflow.engine.ProcessGraph;
@@ -135,7 +136,7 @@ public class WfTaskActionService {
             }
             task.setUrgeCount((task.getUrgeCount() == null ? 0 : task.getUrgeCount()) + 1);
             task.setLastUrgeTime(now);
-            taskMapper.updateById(task);
+            UpdateUtils.requireUpdated(taskMapper.updateById(task));
             messageService.send(instance.getId(), task.getId(), null, WfConstants.MSG_URGE,
                     "请尽快审批", instance.getTitle(), login.getUserId(), support.displayName(login),
                     task.getAssigneeId(), task.getAssigneeName(),
@@ -164,7 +165,7 @@ public class WfTaskActionService {
                 nodeId = graph.getStart().getNext();
             }
             instance.setStatus(WfConstants.INST_RUNNING);
-            instanceMapper.updateById(instance);
+            UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
             flowEngine.enter(instance, graph, nodeId, version, "retry-" + incidentId);
             incidentService.close(incidentId, "已重新解析失败节点");
             return;
@@ -209,7 +210,7 @@ public class WfTaskActionService {
         if (task.getReceiveTime() != null) {
             task.setDuration(Duration.between(task.getReceiveTime(), now).toMillis());
         }
-        taskMapper.updateById(task);
+        UpdateUtils.requireUpdated(taskMapper.updateById(task));
 
         WfNodeInstance node = nodeMapper.selectOne(new LambdaQueryWrapper<WfNodeInstance>()
                 .eq(WfNodeInstance::getNodeRunId, task.getNodeRunId())
@@ -236,7 +237,7 @@ public class WfTaskActionService {
 
         if (node != null) {
             node.setApprovedCount(support.nvl(node.getApprovedCount()) + 1);
-            nodeMapper.updateById(node);
+            UpdateUtils.requireUpdated(nodeMapper.updateById(node));
         }
         support.writeHistory(instance, task, processNode, "APPROVE", login, task.getOpinion(), null, req, 1, null);
         if (task.getTaskType() != null && task.getTaskType() == WfConstants.TASK_TYPE_SIGN) {
@@ -273,7 +274,7 @@ public class WfTaskActionService {
         int nextRev = (instance.getFormRevision() == null ? 0 : instance.getFormRevision()) + 1;
         instance.setFormData(wfJson.write(merged));
         instance.setFormRevision(nextRev);
-        instanceMapper.updateById(instance);
+        UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
         support.saveRevision(instance, nextRev, task.getNodeRunId(), task.getAssigneeId(), merged, dto.getFormPatch().keySet());
     }
 }

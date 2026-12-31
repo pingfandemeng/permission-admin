@@ -37,15 +37,22 @@ public class WfReminderService {
             if (stage < 1 && task.getRemindBeforeTime() != null && !now.isBefore(task.getRemindBeforeTime()) && now.isBefore(task.getDueTime())) {
                 send(instance, task, WfConstants.MSG_TIMEOUT, "审批即将超时", "before");
                 task.setRemindStage(1);
-                taskMapper.updateById(task);
+                // 后台扫描按尽力而为处理：并发冲突跳过该任务
+                if (taskMapper.updateById(task) <= 0) {
+                    continue;
+                }
             } else if (stage < 2 && !now.isBefore(task.getDueTime())) {
                 send(instance, task, WfConstants.MSG_TIMEOUT, "审批已超时", "due");
                 task.setRemindStage(2);
-                taskMapper.updateById(task);
+                if (taskMapper.updateById(task) <= 0) {
+                    continue;
+                }
             } else if (stage < 3 && task.getDueTime() != null && now.isAfter(task.getDueTime().plusHours(24))) {
                 send(instance, task, WfConstants.MSG_TIMEOUT, "审批超时未处理", "escalate");
                 task.setRemindStage(3);
-                taskMapper.updateById(task);
+                if (taskMapper.updateById(task) <= 0) {
+                    continue;
+                }
             }
         }
     }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.common.util.TxAfterCommit;
 import com.example.permission.modules.system.role.entity.SysRole;
 import com.example.permission.modules.system.role.mapper.RoleMapper;
@@ -168,7 +169,7 @@ public class RoleApplyService {
             grant.setLockVersion(0);
             grantMapper.insert(grant);
         } else {
-            grantMapper.updateById(grant);
+            UpdateUtils.requireUpdated(grantMapper.updateById(grant));
         }
         final Long userId = user.getId();
         TxAfterCommit.run(new Runnable() {
@@ -199,7 +200,9 @@ public class RoleApplyService {
         if (!Integer.valueOf(WfConstants.GRANT_ACTIVE).equals(grant.getStatus())) {
             throw new ServiceException("当前授权状态不能回收");
         }
-        expireGrant(grant, StringUtils.hasText(reason) ? reason : "管理员提前回收", operatorId);
+        if (!expireGrant(grant, StringUtils.hasText(reason) ? reason : "管理员提前回收", operatorId)) {
+            throw new ServiceException("数据已被修改，请刷新后重试");
+        }
     }
 
     public PageResult<WfRoleGrantVO> page(WfPageQuery query) {
@@ -221,12 +224,14 @@ public class RoleApplyService {
         return PageResult.of(rows, page.getTotal());
     }
 
-    private void expireGrant(WfRoleGrant grant, String reason, Long operatorId) {
+    private boolean expireGrant(WfRoleGrant grant, String reason, Long operatorId) {
         grant.setStatus(operatorId == null ? WfConstants.GRANT_EXPIRED : WfConstants.GRANT_REVOKED);
         grant.setRevokeTime(LocalDateTime.now());
         grant.setRevokeReason(reason);
         grant.setRevokeUserId(operatorId);
-        grantMapper.updateById(grant);
+        if (grantMapper.updateById(grant) <= 0) {
+            return false;
+        }
         // 临时授权不再写入永久关联；仅清理历史残留且没有永久来源的记录
         if (grant.getGrantType() != null && grant.getGrantType() == 2
                 && (grant.getAlreadyOwned() == null || grant.getAlreadyOwned() == 0)) {
@@ -246,6 +251,7 @@ public class RoleApplyService {
                 tokenService.kickOutUser(userId);
             }
         });
+        return true;
     }
 
     private String displayName(SysUser user) {

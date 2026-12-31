@@ -3,6 +3,7 @@ package com.example.permission.modules.workflow.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.workflow.constant.WfConstants;
@@ -82,7 +83,7 @@ public class WfCollabService {
             instance.setCurrentNodeId(graph.getStart().getId());
             instance.setCurrentNodeName(graph.getStart().getName());
             instance.setCurrentNodeRunId(null);
-            instanceMapper.updateById(instance);
+            UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
             messageService.send(instance.getId(), task.getId(), null, WfConstants.MSG_RETURNED,
                     "申请被退回", instance.getTitle(), login.getUserId(), support.displayName(login),
                     instance.getStarterId(), instance.getStarterName(),
@@ -117,7 +118,7 @@ public class WfCollabService {
         task.setHandleTime(LocalDateTime.now());
         task.setOperatorId(login.getUserId());
         task.setOperatorName(support.displayName(login));
-        taskMapper.updateById(task);
+        UpdateUtils.requireUpdated(taskMapper.updateById(task));
         WfTask next = support.copySeat(task, target);
         taskMapper.insert(next);
         support.writeHistory(instance, task, node, "TRANSFER", login, null, dto.getReason(),
@@ -154,7 +155,7 @@ public class WfCollabService {
         group.setUpdateTime(LocalDateTime.now());
         signGroupMapper.insert(group);
         task.setStatus(WfConstants.TASK_SUSPENDED);
-        taskMapper.updateById(task);
+        UpdateUtils.requireUpdated(taskMapper.updateById(task));
         int slot = 1000;
         for (Long userId : dto.getUserIds()) {
             if (userId == null || userId.equals(login.getUserId()) || userId.equals(instance.getStarterId())) {

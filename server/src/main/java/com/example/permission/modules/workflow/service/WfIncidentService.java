@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.workflow.dto.WfPageQuery;
 import com.example.permission.modules.workflow.entity.WfIncident;
 import com.example.permission.modules.workflow.entity.WfInstance;
@@ -73,7 +74,7 @@ public class WfIncidentService {
         incident.setStatus(1);
         incident.setOwnerId(login.getUserId());
         incident.setOwnerName(StringUtils.hasText(login.getNickname()) ? login.getNickname() : login.getUsername());
-        incidentMapper.updateById(incident);
+        UpdateUtils.requireUpdated(incidentMapper.updateById(incident));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -84,7 +85,7 @@ public class WfIncidentService {
         WfIncident incident = require(id);
         incident.setStatus(2);
         incident.setHandleNote(note.trim());
-        incidentMapper.updateById(incident);
+        UpdateUtils.requireUpdated(incidentMapper.updateById(incident));
     }
 
     public WfIncident require(Long id) {

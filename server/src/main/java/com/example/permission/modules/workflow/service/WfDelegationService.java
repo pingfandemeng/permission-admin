@@ -3,6 +3,7 @@ package com.example.permission.modules.workflow.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.workflow.dto.WfDelegationDTO;
@@ -101,7 +102,7 @@ public class WfDelegationService {
             throw new ServiceException("委托记录不存在");
         }
         row.setStatus(2);
-        delegationMapper.updateById(row);
+        UpdateUtils.requireUpdated(delegationMapper.updateById(row));
     }
 
     public WfDelegation match(Long fromUserId, String processKey) {
@@ -127,7 +128,10 @@ public class WfDelegationService {
                 .le(WfDelegation::getEndTime, LocalDateTime.now()));
         for (WfDelegation item : list) {
             item.setStatus(3);
-            delegationMapper.updateById(item);
+            // 批量过期按尽力而为处理：并发冲突仅跳过该条，不影响其余记录
+            if (delegationMapper.updateById(item) <= 0) {
+                continue;
+            }
         }
     }
 

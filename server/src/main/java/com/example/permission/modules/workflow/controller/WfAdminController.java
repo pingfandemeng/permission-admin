@@ -4,15 +4,12 @@ import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
 import com.example.permission.modules.system.log.aspect.OperLog;
-import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.workflow.dto.WfActionDTO;
 import com.example.permission.modules.workflow.dto.WfCategoryDTO;
 import com.example.permission.modules.workflow.dto.WfDefinitionDTO;
 import com.example.permission.modules.workflow.dto.WfFormDTO;
 import com.example.permission.modules.workflow.dto.WfPageQuery;
 import com.example.permission.modules.workflow.dto.WfPublishDTO;
-import com.example.permission.modules.workflow.engine.ProcessNode;
-import com.example.permission.modules.workflow.service.AssigneeResolver;
 import com.example.permission.modules.workflow.service.RoleApplyService;
 import com.example.permission.modules.workflow.service.WfAdminService;
 import com.example.permission.modules.workflow.service.WfIncidentService;
@@ -42,7 +39,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -55,7 +51,6 @@ public class WfAdminController {
     private final WfAdminService adminService;
     private final WfQueryService queryService;
     private final WfTaskActionService taskActionService;
-    private final AssigneeResolver assigneeResolver;
     private final WfIncidentService incidentService;
     private final RoleApplyService roleApplyService;
 
@@ -208,28 +203,7 @@ public class WfAdminController {
     @PostMapping("/definitions/preview-assignees")
     @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
     public R<List<WfOptionVO>> preview(@RequestBody Map<String, Object> body) {
-        ProcessNode node = new ProcessNode();
-        node.setAssigneeType(String.valueOf(body.get("assigneeType")));
-        if (body.get("deptId") != null) {
-            node.setDeptId(Long.valueOf(String.valueOf(body.get("deptId"))));
-        }
-        if (body.get("postId") != null) {
-            node.setPostId(Long.valueOf(String.valueOf(body.get("postId"))));
-        }
-        if (body.get("leaderLevel") != null) {
-            node.setLeaderLevel(Integer.valueOf(String.valueOf(body.get("leaderLevel"))));
-        }
-        Long starterId = body.get("starterId") == null ? 1L : Long.valueOf(String.valueOf(body.get("starterId")));
-        List<SysUser> users = assigneeResolver.preview(node, starterId);
-        List<WfOptionVO> list = new ArrayList<WfOptionVO>();
-        for (SysUser user : users) {
-            WfOptionVO vo = new WfOptionVO();
-            vo.setId(user.getId());
-            vo.setName(user.getNickname() == null ? user.getUsername() : user.getNickname());
-            vo.setExtra(user.getUsername());
-            list.add(vo);
-        }
-        return R.ok(list);
+        return R.ok(queryService.previewAssignees(body));
     }
 
     @GetMapping("/incidents")

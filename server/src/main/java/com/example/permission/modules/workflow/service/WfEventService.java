@@ -2,6 +2,7 @@ package com.example.permission.modules.workflow.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.permission.common.util.TxAfterCommit;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.workflow.constant.WfConstants;
 import com.example.permission.modules.workflow.entity.WfEvent;
 import com.example.permission.modules.workflow.entity.WfInstance;
@@ -33,11 +34,11 @@ public class WfEventService {
     public void publishApproved(WfInstance instance) {
         if (!WfConstants.BIZ_ROLE_APPLY.equals(instance.getBusinessType())) {
             instance.setBusinessStatus(WfConstants.BIZ_NONE);
-            instanceMapper.updateById(instance);
+            UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
             return;
         }
         instance.setBusinessStatus(WfConstants.BIZ_WAITING);
-        instanceMapper.updateById(instance);
+        UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
         WfEvent event = new WfEvent();
         event.setEventNo("EVT" + UUID.randomUUID().toString().replace("-", "").substring(0, 16));
         event.setInstanceId(instance.getId());
@@ -99,7 +100,7 @@ public class WfEventService {
                 throw new IllegalStateException("流程实例不存在");
             }
             instance.setBusinessStatus(WfConstants.BIZ_RUNNING);
-            instanceMapper.updateById(instance);
+            UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
             if (WfConstants.HANDLER_ROLE_APPLY.equals(event.getHandlerKey())) {
                 roleApplyService.grant(instance);
             }
@@ -108,7 +109,7 @@ public class WfEventService {
             event.setErrorMsg(null);
             eventMapper.updateById(event);
             instance.setBusinessStatus(WfConstants.BIZ_SUCCESS);
-            instanceMapper.updateById(instance);
+            UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
             messageService.send(instance.getId(), null, null, WfConstants.MSG_BIZ,
                     "授权已生效", instance.getTitle() + " 已完成业务处理",
                     null, "系统", instance.getStarterId(), instance.getStarterName(),

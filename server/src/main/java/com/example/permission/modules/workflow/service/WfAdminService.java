@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.workflow.constant.WfConstants;
 import com.example.permission.modules.workflow.dto.WfCategoryDTO;
 import com.example.permission.modules.workflow.dto.WfDefinitionDTO;
@@ -74,7 +75,7 @@ public class WfAdminService {
         WfCategory category = requireCategory(id);
         checkCategoryCode(dto.getCategoryCode(), id);
         fillCategory(category, dto);
-        categoryMapper.updateById(category);
+        UpdateUtils.requireUpdated(categoryMapper.updateById(category));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -132,7 +133,7 @@ public class WfAdminService {
         checkFormKey(dto.getFormKey(), id);
         fillForm(form, dto, false);
         form.setFormVersion((form.getFormVersion() == null ? 1 : form.getFormVersion()) + 1);
-        requireUpdated(formMapper.updateById(form));
+        UpdateUtils.requireUpdated(formMapper.updateById(form));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -200,7 +201,7 @@ public class WfAdminService {
         if (definition.getCurrentVersion() != null && definition.getCurrentVersion() > 0) {
             definition.setPublishStatus(WfConstants.PUBLISH_DIRTY);
         }
-        requireUpdated(definitionMapper.updateById(definition));
+        UpdateUtils.requireUpdated(definitionMapper.updateById(definition));
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -246,7 +247,7 @@ public class WfAdminService {
         definition.setCurrentVersionId(version.getId());
         definition.setPublishStatus(WfConstants.PUBLISH_DONE);
         definition.setPublishTime(LocalDateTime.now());
-        requireUpdated(definitionMapper.updateById(definition));
+        UpdateUtils.requireUpdated(definitionMapper.updateById(definition));
         return version.getId();
     }
 
@@ -370,9 +371,4 @@ public class WfAdminService {
         return category;
     }
 
-    private void requireUpdated(int updated) {
-        if (updated <= 0) {
-            throw new ServiceException("数据已被修改，请刷新后重试");
-        }
-    }
 }

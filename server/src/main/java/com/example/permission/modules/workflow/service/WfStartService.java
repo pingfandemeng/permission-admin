@@ -3,6 +3,7 @@ package com.example.permission.modules.workflow.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.UpdateUtils;
 import com.example.permission.modules.system.org.service.OrgService;
 import com.example.permission.modules.system.org.vo.UserOrgVO;
 import com.example.permission.modules.system.role.mapper.RoleMapper;
@@ -160,11 +161,11 @@ public class WfStartService {
         instance.setFormRevision(rev);
         instance.setSubmitCount((instance.getSubmitCount() == null ? 1 : instance.getSubmitCount()) + 1);
         instance.setStatus(WfConstants.INST_RUNNING);
-        instanceMapper.updateById(instance);
+        UpdateUtils.requireUpdated(instanceMapper.updateById(instance));
         support.saveRevision(instance, rev, null, login.getUserId(), formData, formData.keySet());
         ProcessGraph graph = graphParser.parse(version.getProcessConfig());
-        String requestId = dto.getRequestId() == null
-                ? UUID.randomUUID().toString().replace("-", "") : dto.getRequestId();
+        String requestId = StringUtils.hasText(dto.getRequestId())
+                ? dto.getRequestId().trim() : UUID.randomUUID().toString().replace("-", "");
         support.writeHistory(instance, null, graph.getStart(), "RESUBMIT", login, null, "重新提交",
                 requestId, 1, formData);
         flowEngine.enter(instance, graph, graph.getStart().getNext(), version, requestId);

@@ -66,6 +66,7 @@ public class WfQueryService {
     private final FormSchemaValidator formSchemaValidator;
     private final ProcessGraphParser graphParser;
     private final WfCollabService collabService;
+    private final AssigneeResolver assigneeResolver;
 
     public List<WfStartableVO> startable() {
         LoginUser login = requireLogin();
@@ -354,6 +355,52 @@ public class WfQueryService {
             list.add(vo);
         }
         return list;
+    }
+
+    /** 流程设计器：按节点配置预览审批人 */
+    public List<WfOptionVO> previewAssignees(Map<String, Object> body) {
+        if (body == null) {
+            throw new ServiceException("请求参数不能为空");
+        }
+        ProcessNode node = new ProcessNode();
+        Object assigneeType = body.get("assigneeType");
+        node.setAssigneeType(assigneeType == null ? null : String.valueOf(assigneeType));
+        node.setDeptId(parseLong(body.get("deptId"), "部门ID"));
+        node.setPostId(parseLong(body.get("postId"), "岗位ID"));
+        node.setLeaderLevel(parseInt(body.get("leaderLevel"), "审批层级"));
+        Long starterId = parseLong(body.get("starterId"), "发起人ID");
+        List<SysUser> users = assigneeResolver.preview(node, starterId == null ? 1L : starterId);
+        List<WfOptionVO> list = new ArrayList<WfOptionVO>();
+        for (SysUser user : users) {
+            WfOptionVO vo = new WfOptionVO();
+            vo.setId(user.getId());
+            vo.setName(user.getNickname() == null ? user.getUsername() : user.getNickname());
+            vo.setExtra(user.getUsername());
+            list.add(vo);
+        }
+        return list;
+    }
+
+    private Long parseLong(Object value, String label) {
+        if (value == null || String.valueOf(value).trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.valueOf(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            throw new ServiceException(label + "格式不正确");
+        }
+    }
+
+    private Integer parseInt(Object value, String label) {
+        if (value == null || String.valueOf(value).trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            throw new ServiceException(label + "格式不正确");
+        }
     }
 
     private boolean canStart(WfDefinitionVersion version, LoginUser login) {
