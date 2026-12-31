@@ -10,9 +10,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -116,7 +118,7 @@ public class MenuService {
 
         // 命中集合（含自身及所有祖先）
         Map<Long, Boolean> hit = new LinkedHashMap<>();
-        java.util.Set<Long> matched = new java.util.HashSet<>();
+        Set<Long> matched = new HashSet<>();
         for (MenuTreeVO n : all) {
             matched.add(n.getId());
         }

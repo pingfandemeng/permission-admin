@@ -5,19 +5,27 @@ import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
 import com.example.permission.modules.system.log.aspect.OperLog;
 import com.example.permission.modules.workflow.dto.WfActionDTO;
+import com.example.permission.modules.workflow.dto.WfCollabDTO;
+import com.example.permission.modules.workflow.dto.WfDelegationDTO;
 import com.example.permission.modules.workflow.dto.WfPageQuery;
+import com.example.permission.modules.workflow.dto.WfResubmitDTO;
 import com.example.permission.modules.workflow.dto.WfStartDTO;
-import com.example.permission.modules.workflow.entity.WfCc;
-import com.example.permission.modules.workflow.entity.WfDefinition;
-import com.example.permission.modules.workflow.entity.WfInstance;
-import com.example.permission.modules.workflow.entity.WfMessage;
-import com.example.permission.modules.workflow.entity.WfTask;
-import com.example.permission.modules.workflow.service.WfEngineService;
+import com.example.permission.modules.workflow.service.WfCollabService;
+import com.example.permission.modules.workflow.service.WfDelegationService;
 import com.example.permission.modules.workflow.service.WfMessageService;
 import com.example.permission.modules.workflow.service.WfQueryService;
+import com.example.permission.modules.workflow.service.WfStartService;
+import com.example.permission.modules.workflow.service.WfTaskActionService;
+import com.example.permission.modules.workflow.vo.WfCcVO;
+import com.example.permission.modules.workflow.vo.WfDelegationVO;
 import com.example.permission.modules.workflow.vo.WfDetailVO;
+import com.example.permission.modules.workflow.vo.WfInstanceVO;
+import com.example.permission.modules.workflow.vo.WfMessageVO;
 import com.example.permission.modules.workflow.vo.WfOptionVO;
+import com.example.permission.modules.workflow.vo.WfStartFormVO;
+import com.example.permission.modules.workflow.vo.WfStartableVO;
 import com.example.permission.modules.workflow.vo.WfSummaryVO;
+import com.example.permission.modules.workflow.vo.WfTaskVO;
 import com.example.permission.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -39,9 +47,11 @@ import java.util.List;
 public class WfWorkbenchController {
 
     private final WfQueryService queryService;
-    private final WfEngineService engineService;
+    private final WfStartService startService;
+    private final WfTaskActionService taskActionService;
+    private final WfCollabService collabService;
     private final WfMessageService messageService;
-    private final com.example.permission.modules.workflow.service.WfDelegationService delegationService;
+    private final WfDelegationService delegationService;
 
     @GetMapping("/summary")
     public R<WfSummaryVO> summary() {
@@ -50,13 +60,13 @@ public class WfWorkbenchController {
 
     @GetMapping("/definitions/startable")
     @PreAuthorize("@ss.hasPermi('workflow:instance:start')")
-    public R<List<WfDefinition>> startable() {
+    public R<List<WfStartableVO>> startable() {
         return R.ok(queryService.startable());
     }
 
     @GetMapping("/definitions/{id}/start-form")
     @PreAuthorize("@ss.hasPermi('workflow:instance:start')")
-    public R<com.example.permission.modules.workflow.vo.WfStartFormVO> startForm(@PathVariable Long id) {
+    public R<WfStartFormVO> startForm(@PathVariable Long id) {
         return R.ok(queryService.startFormView(id));
     }
 
@@ -64,18 +74,18 @@ public class WfWorkbenchController {
     @PreAuthorize("@ss.hasPermi('workflow:instance:start')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
     public R<Long> start(@Validated @RequestBody WfStartDTO dto) {
-        return R.ok(engineService.start(dto));
+        return R.ok(startService.start(dto));
     }
 
     @GetMapping("/tasks/todo")
     @PreAuthorize("@ss.hasPermi('workflow:task:todo')")
-    public R<PageResult<WfTask>> todo(@Validated WfPageQuery query) {
+    public R<PageResult<WfTaskVO>> todo(@Validated WfPageQuery query) {
         return R.ok(queryService.todo(query));
     }
 
     @GetMapping("/tasks/done")
     @PreAuthorize("@ss.hasPermi('workflow:task:done')")
-    public R<PageResult<WfTask>> done(@Validated WfPageQuery query) {
+    public R<PageResult<WfTaskVO>> done(@Validated WfPageQuery query) {
         return R.ok(queryService.done(query));
     }
 
@@ -83,7 +93,7 @@ public class WfWorkbenchController {
     @PreAuthorize("@ss.hasPermi('workflow:task:approve')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> approve(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
-        engineService.approve(id, dto == null ? new WfActionDTO() : dto);
+        taskActionService.approve(id, dto == null ? new WfActionDTO() : dto);
         return R.ok();
     }
 
@@ -91,13 +101,13 @@ public class WfWorkbenchController {
     @PreAuthorize("@ss.hasPermi('workflow:task:reject')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> reject(@PathVariable Long id, @RequestBody WfActionDTO dto) {
-        engineService.reject(id, dto);
+        taskActionService.reject(id, dto);
         return R.ok();
     }
 
     @GetMapping("/instances/mine")
     @PreAuthorize("@ss.hasPermi('workflow:instance:mine')")
-    public R<PageResult<WfInstance>> mine(@Validated WfPageQuery query) {
+    public R<PageResult<WfInstanceVO>> mine(@Validated WfPageQuery query) {
         return R.ok(queryService.mine(query));
     }
 
@@ -110,15 +120,15 @@ public class WfWorkbenchController {
     @PreAuthorize("@ss.hasPermi('workflow:instance:withdraw')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> withdraw(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
-        engineService.withdraw(id, dto);
+        taskActionService.withdraw(id, dto);
         return R.ok();
     }
 
     @PostMapping("/instances/{id}/resubmit")
     @PreAuthorize("@ss.hasPermi('workflow:instance:resubmit')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> resubmit(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfResubmitDTO dto) {
-        engineService.resubmit(id, dto == null ? new com.example.permission.modules.workflow.dto.WfResubmitDTO() : dto);
+    public R<Void> resubmit(@PathVariable Long id, @RequestBody(required = false) WfResubmitDTO dto) {
+        startService.resubmit(id, dto == null ? new WfResubmitDTO() : dto);
         return R.ok();
     }
 
@@ -126,44 +136,44 @@ public class WfWorkbenchController {
     @PreAuthorize("@ss.hasPermi('workflow:instance:urge')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> urge(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
-        engineService.urge(id, dto);
+        taskActionService.urge(id, dto);
         return R.ok();
     }
 
     @PostMapping("/tasks/{id}/return")
     @PreAuthorize("@ss.hasPermi('workflow:task:return')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> returnTask(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
-        engineService.returnTask(id, dto);
+    public R<Void> returnTask(@PathVariable Long id, @RequestBody WfCollabDTO dto) {
+        collabService.returnTask(id, dto);
         return R.ok();
     }
 
     @PostMapping("/tasks/{id}/transfer")
     @PreAuthorize("@ss.hasPermi('workflow:task:transfer')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> transfer(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
-        engineService.transfer(id, dto);
+    public R<Void> transfer(@PathVariable Long id, @RequestBody WfCollabDTO dto) {
+        collabService.transfer(id, dto);
         return R.ok();
     }
 
     @PostMapping("/tasks/{id}/add-sign")
     @PreAuthorize("@ss.hasPermi('workflow:task:addSign')")
     @OperLog(title = "流程审批", businessType = Constants.BUSINESS_APPROVE)
-    public R<Void> addSign(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
-        engineService.addSign(id, dto);
+    public R<Void> addSign(@PathVariable Long id, @RequestBody WfCollabDTO dto) {
+        collabService.addSign(id, dto);
         return R.ok();
     }
 
     @GetMapping("/delegations")
     @PreAuthorize("@ss.hasPermi('workflow:delegation:manage')")
-    public R<java.util.List<com.example.permission.modules.workflow.entity.WfDelegation>> delegations() {
+    public R<List<WfDelegationVO>> delegations() {
         return R.ok(delegationService.mine());
     }
 
     @PostMapping("/delegations")
     @PreAuthorize("@ss.hasPermi('workflow:delegation:manage')")
     @OperLog(title = "流程委托", businessType = Constants.BUSINESS_APPROVE)
-    public R<Long> addDelegation(@Validated @RequestBody com.example.permission.modules.workflow.dto.WfDelegationDTO dto) {
+    public R<Long> addDelegation(@Validated @RequestBody WfDelegationDTO dto) {
         return R.ok(delegationService.create(dto));
     }
 
@@ -183,7 +193,7 @@ public class WfWorkbenchController {
 
     @GetMapping("/cc/mine")
     @PreAuthorize("@ss.hasPermi('workflow:cc:list')")
-    public R<PageResult<WfCc>> ccMine(@Validated WfPageQuery query) {
+    public R<PageResult<WfCcVO>> ccMine(@Validated WfPageQuery query) {
         return R.ok(queryService.ccMine(query));
     }
 
@@ -195,7 +205,7 @@ public class WfWorkbenchController {
     }
 
     @GetMapping("/messages")
-    public R<List<WfMessage>> messages() {
+    public R<List<WfMessageVO>> messages() {
         return R.ok(messageService.myMessages(SecurityUtils.getUserId()));
     }
 

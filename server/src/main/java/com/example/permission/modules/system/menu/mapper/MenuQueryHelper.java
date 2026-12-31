@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -25,7 +26,7 @@ public class MenuQueryHelper {
         if (menuIds == null || menuIds.isEmpty()) {
             return new ArrayList<>();
         }
-        Set<Long> result = new java.util.LinkedHashSet<>(menuIds);
+        Set<Long> result = new LinkedHashSet<>(menuIds);
         List<Long> pending = new ArrayList<>(menuIds);
         while (!pending.isEmpty()) {
             List<SysMenu> parents = menuMapper.selectBatchIds(pending);

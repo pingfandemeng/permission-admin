@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -18,6 +19,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 会话管理：JWT(jti) 与 Redis 中 LoginUser 一一对应，支持主动失效。
@@ -71,15 +73,15 @@ public class TokenService {
      * @param expireSeconds 有效期（秒）
      */
     public void saveSession(String jti, Long userId, LoginUser loginUser, long expireSeconds) {
-        redisTemplate.opsForValue().set(CacheKeys.LOGIN_TOKEN + jti, loginUser, expireSeconds, java.util.concurrent.TimeUnit.SECONDS);
+        redisTemplate.opsForValue().set(CacheKeys.LOGIN_TOKEN + jti, loginUser, expireSeconds, TimeUnit.SECONDS);
         stringRedisTemplate.opsForSet().add(CacheKeys.LOGIN_USER + userId, jti);
         // 索引集合比会话多留 60 秒，避免会话刚创建就过期导致索引残留
-        stringRedisTemplate.expire(CacheKeys.LOGIN_USER + userId, expireSeconds + 60, java.util.concurrent.TimeUnit.SECONDS);
+        stringRedisTemplate.expire(CacheKeys.LOGIN_USER + userId, expireSeconds + 60, TimeUnit.SECONDS);
         // 在线列表的人性化字段（登录时间），按会话过期自动清理
         stringRedisTemplate.opsForValue().set(CacheKeys.ONLINE_META + jti,
-                LocalDateTime.now().format(TIME_FMT), expireSeconds, java.util.concurrent.TimeUnit.SECONDS);
+                LocalDateTime.now().format(TIME_FMT), expireSeconds, TimeUnit.SECONDS);
         stringRedisTemplate.opsForValue().set(CacheKeys.ONLINE_ACTIVE + jti,
-                String.valueOf(System.currentTimeMillis()), expireSeconds, java.util.concurrent.TimeUnit.SECONDS);
+                String.valueOf(System.currentTimeMillis()), expireSeconds, TimeUnit.SECONDS);
         stringRedisTemplate.opsForSet().add(CacheKeys.ONLINE_ALL, jti);
     }
 
@@ -190,7 +192,7 @@ public class TokenService {
 
     /** 会话剩余有效期（秒），不存在返回 -1 */
     public long remainSeconds(String jti) {
-        Long ttl = redisTemplate.getExpire(CacheKeys.LOGIN_TOKEN + jti, java.util.concurrent.TimeUnit.SECONDS);
+        Long ttl = redisTemplate.getExpire(CacheKeys.LOGIN_TOKEN + jti, TimeUnit.SECONDS);
         return ttl == null ? -1 : ttl;
     }
 
@@ -275,7 +277,7 @@ public class TokenService {
                 String loginTime = asString(metaPipe.get(i * 2));
                 if (loginTime == null && user.getLoginTime() != null) {
                     loginTime = LocalDateTime.ofInstant(
-                            java.time.Instant.ofEpochSecond(user.getLoginTime()),
+                            Instant.ofEpochSecond(user.getLoginTime()),
                             ZoneId.systemDefault()).format(TIME_FMT);
                 }
                 s.setLoginTime(loginTime == null ? "" : loginTime);
@@ -304,7 +306,7 @@ public class TokenService {
     }
 
     private static String formatEpochMillis(long millis) {
-        return LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(millis), ZoneId.systemDefault())
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
                 .format(TIME_FMT);
     }
 

@@ -20,6 +20,10 @@ import com.example.permission.modules.workflow.mapper.WfDefinitionMapper;
 import com.example.permission.modules.workflow.mapper.WfDefinitionVersionMapper;
 import com.example.permission.modules.workflow.mapper.WfFormMapper;
 import com.example.permission.modules.workflow.support.WfJson;
+import com.example.permission.modules.workflow.vo.WfCategoryVO;
+import com.example.permission.modules.workflow.vo.WfDefinitionVO;
+import com.example.permission.modules.workflow.vo.WfDefinitionVersionVO;
+import com.example.permission.modules.workflow.vo.WfFormVO;
 import com.example.permission.security.LoginUser;
 import com.example.permission.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -42,10 +49,15 @@ public class WfAdminService {
     private final WfJson wfJson;
     private final FormSchemaValidator formSchemaValidator;
 
-    public List<WfCategory> categories() {
-        return categoryMapper.selectList(new LambdaQueryWrapper<WfCategory>()
+    public List<WfCategoryVO> categories() {
+        List<WfCategory> categories = categoryMapper.selectList(new LambdaQueryWrapper<WfCategory>()
                 .orderByAsc(WfCategory::getSort)
                 .orderByAsc(WfCategory::getId));
+        List<WfCategoryVO> list = new ArrayList<WfCategoryVO>();
+        for (WfCategory category : categories) {
+            list.add(WfCategoryVO.from(category));
+        }
+        return list;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -75,7 +87,7 @@ public class WfAdminService {
         categoryMapper.deleteById(id);
     }
 
-    public PageResult<WfForm> formPage(WfPageQuery query) {
+    public PageResult<WfFormVO> formPage(WfPageQuery query) {
         LambdaQueryWrapper<WfForm> wrapper = new LambdaQueryWrapper<WfForm>();
         if (StringUtils.hasText(query.getKeyword())) {
             wrapper.and(w -> w.like(WfForm::getFormName, query.getKeyword().trim())
@@ -86,10 +98,18 @@ public class WfAdminService {
         }
         wrapper.orderByAsc(WfForm::getSort).orderByDesc(WfForm::getId);
         Page<WfForm> page = formMapper.selectPage(new Page<WfForm>(query.getPageNum(), query.getPageSize()), wrapper);
-        return PageResult.of(page);
+        List<WfFormVO> rows = new ArrayList<WfFormVO>();
+        for (WfForm form : page.getRecords()) {
+            rows.add(WfFormVO.from(form));
+        }
+        return PageResult.of(rows, page.getTotal());
     }
 
-    public WfForm formDetail(Long id) {
+    public WfFormVO formDetail(Long id) {
+        return WfFormVO.from(requireForm(id));
+    }
+
+    private WfForm requireForm(Long id) {
         WfForm form = formMapper.selectById(id);
         if (form == null) {
             throw new ServiceException("表单不存在");
@@ -108,7 +128,7 @@ public class WfAdminService {
 
     @Transactional(rollbackFor = Exception.class)
     public void updateForm(Long id, WfFormDTO dto) {
-        WfForm form = formDetail(id);
+        WfForm form = requireForm(id);
         checkFormKey(dto.getFormKey(), id);
         fillForm(form, dto, false);
         form.setFormVersion((form.getFormVersion() == null ? 1 : form.getFormVersion()) + 1);
@@ -117,7 +137,7 @@ public class WfAdminService {
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteForm(Long id) {
-        formDetail(id);
+        requireForm(id);
         Long used = definitionMapper.selectCount(new LambdaQueryWrapper<WfDefinition>().eq(WfDefinition::getFormId, id));
         if (used != null && used > 0) {
             throw new ServiceException("表单已被流程引用，不能删除");
@@ -125,7 +145,7 @@ public class WfAdminService {
         formMapper.deleteById(id);
     }
 
-    public PageResult<WfDefinition> definitionPage(WfPageQuery query) {
+    public PageResult<WfDefinitionVO> definitionPage(WfPageQuery query) {
         LambdaQueryWrapper<WfDefinition> wrapper = new LambdaQueryWrapper<WfDefinition>();
         if (StringUtils.hasText(query.getKeyword())) {
             wrapper.and(w -> w.like(WfDefinition::getProcessName, query.getKeyword().trim())
@@ -139,10 +159,18 @@ public class WfAdminService {
         }
         wrapper.orderByAsc(WfDefinition::getSort).orderByDesc(WfDefinition::getId);
         Page<WfDefinition> page = definitionMapper.selectPage(new Page<WfDefinition>(query.getPageNum(), query.getPageSize()), wrapper);
-        return PageResult.of(page);
+        List<WfDefinitionVO> rows = new ArrayList<WfDefinitionVO>();
+        for (WfDefinition definition : page.getRecords()) {
+            rows.add(WfDefinitionVO.from(definition));
+        }
+        return PageResult.of(rows, page.getTotal());
     }
 
-    public WfDefinition definitionDetail(Long id) {
+    public WfDefinitionVO definitionDetail(Long id) {
+        return WfDefinitionVO.from(requireDefinition(id));
+    }
+
+    private WfDefinition requireDefinition(Long id) {
         WfDefinition definition = definitionMapper.selectById(id);
         if (definition == null) {
             throw new ServiceException("流程定义不存在");
@@ -165,7 +193,7 @@ public class WfAdminService {
 
     @Transactional(rollbackFor = Exception.class)
     public void updateDefinition(Long id, WfDefinitionDTO dto) {
-        WfDefinition definition = definitionDetail(id);
+        WfDefinition definition = requireDefinition(id);
         checkProcessKey(dto.getProcessKey(), id);
         requireCategory(dto.getCategoryId());
         fillDefinition(definition, dto);
@@ -177,7 +205,7 @@ public class WfAdminService {
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteDefinition(Long id) {
-        WfDefinition definition = definitionDetail(id);
+        WfDefinition definition = requireDefinition(id);
         if (definition.getCurrentVersion() != null && definition.getCurrentVersion() > 0) {
             throw new ServiceException("已发布流程不能删除，请先停用");
         }
@@ -186,7 +214,7 @@ public class WfAdminService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long publish(Long id, String versionDesc) {
-        WfDefinition definition = definitionDetail(id);
+        WfDefinition definition = requireDefinition(id);
         if (!StringUtils.hasText(definition.getDraftConfig())) {
             throw new ServiceException("请先保存流程配置");
         }
@@ -222,18 +250,23 @@ public class WfAdminService {
         return version.getId();
     }
 
-    public List<WfDefinitionVersion> versions(Long definitionId) {
-        definitionDetail(definitionId);
-        return versionMapper.selectList(new LambdaQueryWrapper<WfDefinitionVersion>()
+    public List<WfDefinitionVersionVO> versions(Long definitionId) {
+        requireDefinition(definitionId);
+        List<WfDefinitionVersion> versions = versionMapper.selectList(new LambdaQueryWrapper<WfDefinitionVersion>()
                 .eq(WfDefinitionVersion::getDefinitionId, definitionId)
                 .orderByDesc(WfDefinitionVersion::getVersionNo));
+        List<WfDefinitionVersionVO> list = new ArrayList<WfDefinitionVersionVO>();
+        for (WfDefinitionVersion version : versions) {
+            list.add(WfDefinitionVersionVO.from(version));
+        }
+        return list;
     }
 
     private String buildFormSnapshot(WfForm form) {
-        java.util.Map<String, Object> snapshot = new java.util.LinkedHashMap<String, Object>();
+        Map<String, Object> snapshot = new LinkedHashMap<String, Object>();
         Object schema = wfJson.readValue(form.getFormSchema());
-        if (schema instanceof java.util.Map) {
-            snapshot.putAll((java.util.Map<String, Object>) schema);
+        if (schema instanceof Map) {
+            snapshot.putAll((Map<String, Object>) schema);
         } else {
             snapshot.put("fields", schema);
         }

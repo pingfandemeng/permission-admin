@@ -11,6 +11,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -79,7 +80,7 @@ public class FieldPolicyService {
         if (patch == null || patch.isEmpty()) {
             return merged;
         }
-        java.util.Set<String> keys = schemaValidator.fieldKeys(schemaJson);
+        Set<String> keys = schemaValidator.fieldKeys(schemaJson);
         for (Map.Entry<String, Object> entry : patch.entrySet()) {
             String key = entry.getKey();
             if (!keys.contains(key)) {

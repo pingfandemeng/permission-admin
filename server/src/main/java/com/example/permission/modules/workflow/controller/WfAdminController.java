@@ -4,22 +4,30 @@ import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
 import com.example.permission.modules.system.log.aspect.OperLog;
+import com.example.permission.modules.system.user.entity.SysUser;
 import com.example.permission.modules.workflow.dto.WfActionDTO;
 import com.example.permission.modules.workflow.dto.WfCategoryDTO;
 import com.example.permission.modules.workflow.dto.WfDefinitionDTO;
 import com.example.permission.modules.workflow.dto.WfFormDTO;
 import com.example.permission.modules.workflow.dto.WfPageQuery;
 import com.example.permission.modules.workflow.dto.WfPublishDTO;
-import com.example.permission.modules.workflow.entity.WfCategory;
-import com.example.permission.modules.workflow.entity.WfDefinition;
-import com.example.permission.modules.workflow.entity.WfDefinitionVersion;
-import com.example.permission.modules.workflow.entity.WfForm;
-import com.example.permission.modules.workflow.entity.WfInstance;
+import com.example.permission.modules.workflow.engine.ProcessNode;
+import com.example.permission.modules.workflow.service.AssigneeResolver;
+import com.example.permission.modules.workflow.service.RoleApplyService;
 import com.example.permission.modules.workflow.service.WfAdminService;
-import com.example.permission.modules.workflow.service.WfEngineService;
+import com.example.permission.modules.workflow.service.WfIncidentService;
 import com.example.permission.modules.workflow.service.WfQueryService;
+import com.example.permission.modules.workflow.service.WfTaskActionService;
+import com.example.permission.modules.workflow.vo.WfCategoryVO;
+import com.example.permission.modules.workflow.vo.WfDefinitionVO;
+import com.example.permission.modules.workflow.vo.WfDefinitionVersionVO;
 import com.example.permission.modules.workflow.vo.WfDetailVO;
+import com.example.permission.modules.workflow.vo.WfFormVO;
+import com.example.permission.modules.workflow.vo.WfIncidentVO;
+import com.example.permission.modules.workflow.vo.WfInstanceVO;
 import com.example.permission.modules.workflow.vo.WfOptionVO;
+import com.example.permission.modules.workflow.vo.WfRoleGrantVO;
+import com.example.permission.security.SecurityUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +42,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Tag(name = "20-流程管理")
 @RestController
@@ -44,14 +54,14 @@ public class WfAdminController {
 
     private final WfAdminService adminService;
     private final WfQueryService queryService;
-    private final WfEngineService engineService;
-    private final com.example.permission.modules.workflow.service.AssigneeResolver assigneeResolver;
-    private final com.example.permission.modules.workflow.service.WfIncidentService incidentService;
-    private final com.example.permission.modules.workflow.service.RoleApplyService roleApplyService;
+    private final WfTaskActionService taskActionService;
+    private final AssigneeResolver assigneeResolver;
+    private final WfIncidentService incidentService;
+    private final RoleApplyService roleApplyService;
 
     @GetMapping("/categories")
     @PreAuthorize("@ss.hasPermi('workflow:category:list')")
-    public R<List<WfCategory>> categories() {
+    public R<List<WfCategoryVO>> categories() {
         return R.ok(adminService.categories());
     }
 
@@ -80,13 +90,13 @@ public class WfAdminController {
 
     @GetMapping("/forms")
     @PreAuthorize("@ss.hasPermi('workflow:form:list')")
-    public R<PageResult<WfForm>> forms(@Validated WfPageQuery query) {
+    public R<PageResult<WfFormVO>> forms(@Validated WfPageQuery query) {
         return R.ok(adminService.formPage(query));
     }
 
     @GetMapping("/forms/{id}")
     @PreAuthorize("@ss.hasPermi('workflow:form:query')")
-    public R<WfForm> formDetail(@PathVariable Long id) {
+    public R<WfFormVO> formDetail(@PathVariable Long id) {
         return R.ok(adminService.formDetail(id));
     }
 
@@ -115,13 +125,13 @@ public class WfAdminController {
 
     @GetMapping("/definitions")
     @PreAuthorize("@ss.hasPermi('workflow:definition:list')")
-    public R<PageResult<WfDefinition>> definitions(@Validated WfPageQuery query) {
+    public R<PageResult<WfDefinitionVO>> definitions(@Validated WfPageQuery query) {
         return R.ok(adminService.definitionPage(query));
     }
 
     @GetMapping("/definitions/{id}")
     @PreAuthorize("@ss.hasPermi('workflow:definition:query')")
-    public R<WfDefinition> definitionDetail(@PathVariable Long id) {
+    public R<WfDefinitionVO> definitionDetail(@PathVariable Long id) {
         return R.ok(adminService.definitionDetail(id));
     }
 
@@ -157,13 +167,13 @@ public class WfAdminController {
 
     @GetMapping("/definitions/{id}/versions")
     @PreAuthorize("@ss.hasPermi('workflow:definition:query')")
-    public R<List<WfDefinitionVersion>> versions(@PathVariable Long id) {
+    public R<List<WfDefinitionVersionVO>> versions(@PathVariable Long id) {
         return R.ok(adminService.versions(id));
     }
 
     @GetMapping("/instances")
     @PreAuthorize("@ss.hasPermi('workflow:instance:list')")
-    public R<PageResult<WfInstance>> instances(@Validated WfPageQuery query) {
+    public R<PageResult<WfInstanceVO>> instances(@Validated WfPageQuery query) {
         return R.ok(queryService.instances(query));
     }
 
@@ -177,7 +187,7 @@ public class WfAdminController {
     @PreAuthorize("@ss.hasPermi('workflow:instance:terminate')")
     @OperLog(title = "流程实例", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> terminate(@PathVariable Long id, @RequestBody WfActionDTO dto) {
-        engineService.terminate(id, dto);
+        taskActionService.terminate(id, dto);
         return R.ok();
     }
 
@@ -197,10 +207,8 @@ public class WfAdminController {
 
     @PostMapping("/definitions/preview-assignees")
     @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
-    public R<java.util.List<com.example.permission.modules.workflow.vo.WfOptionVO>> preview(
-            @RequestBody java.util.Map<String, Object> body) {
-        com.example.permission.modules.workflow.engine.ProcessNode node =
-                new com.example.permission.modules.workflow.engine.ProcessNode();
+    public R<List<WfOptionVO>> preview(@RequestBody Map<String, Object> body) {
+        ProcessNode node = new ProcessNode();
         node.setAssigneeType(String.valueOf(body.get("assigneeType")));
         if (body.get("deptId") != null) {
             node.setDeptId(Long.valueOf(String.valueOf(body.get("deptId"))));
@@ -212,10 +220,9 @@ public class WfAdminController {
             node.setLeaderLevel(Integer.valueOf(String.valueOf(body.get("leaderLevel"))));
         }
         Long starterId = body.get("starterId") == null ? 1L : Long.valueOf(String.valueOf(body.get("starterId")));
-        java.util.List<com.example.permission.modules.system.user.entity.SysUser> users =
-                assigneeResolver.preview(node, starterId);
-        java.util.List<WfOptionVO> list = new java.util.ArrayList<WfOptionVO>();
-        for (com.example.permission.modules.system.user.entity.SysUser user : users) {
+        List<SysUser> users = assigneeResolver.preview(node, starterId);
+        List<WfOptionVO> list = new ArrayList<WfOptionVO>();
+        for (SysUser user : users) {
             WfOptionVO vo = new WfOptionVO();
             vo.setId(user.getId());
             vo.setName(user.getNickname() == null ? user.getUsername() : user.getNickname());
@@ -227,7 +234,7 @@ public class WfAdminController {
 
     @GetMapping("/incidents")
     @PreAuthorize("@ss.hasPermi('workflow:incident:list')")
-    public R<PageResult<com.example.permission.modules.workflow.entity.WfIncident>> incidents(@Validated WfPageQuery query) {
+    public R<PageResult<WfIncidentVO>> incidents(@Validated WfPageQuery query) {
         return R.ok(incidentService.page(query));
     }
 
@@ -243,7 +250,7 @@ public class WfAdminController {
     @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
     @OperLog(title = "流程异常", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> retry(@PathVariable Long id) {
-        engineService.retryIncident(id);
+        taskActionService.retryIncident(id);
         return R.ok();
     }
 
@@ -257,7 +264,7 @@ public class WfAdminController {
 
     @GetMapping("/grants")
     @PreAuthorize("@ss.hasPermi('workflow:grant:list')")
-    public R<PageResult<com.example.permission.modules.workflow.entity.WfRoleGrant>> grants(@Validated WfPageQuery query) {
+    public R<PageResult<WfRoleGrantVO>> grants(@Validated WfPageQuery query) {
         return R.ok(roleApplyService.page(query));
     }
 
@@ -265,8 +272,7 @@ public class WfAdminController {
     @PreAuthorize("@ss.hasPermi('workflow:grant:revoke')")
     @OperLog(title = "临时授权", businessType = Constants.BUSINESS_APPROVE)
     public R<Void> revokeGrant(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
-        roleApplyService.revoke(id, dto == null ? null : dto.getReason(),
-                com.example.permission.security.SecurityUtils.getUserId());
+        roleApplyService.revoke(id, dto == null ? null : dto.getReason(), SecurityUtils.getUserId());
         return R.ok();
     }
 }

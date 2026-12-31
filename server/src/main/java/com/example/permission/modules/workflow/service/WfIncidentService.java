@@ -8,6 +8,7 @@ import com.example.permission.modules.workflow.dto.WfPageQuery;
 import com.example.permission.modules.workflow.entity.WfIncident;
 import com.example.permission.modules.workflow.entity.WfInstance;
 import com.example.permission.modules.workflow.mapper.WfIncidentMapper;
+import com.example.permission.modules.workflow.vo.WfIncidentVO;
 import com.example.permission.security.LoginUser;
 import com.example.permission.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -46,7 +49,7 @@ public class WfIncidentService {
         incidentMapper.insert(incident);
     }
 
-    public PageResult<WfIncident> page(WfPageQuery query) {
+    public PageResult<WfIncidentVO> page(WfPageQuery query) {
         LambdaQueryWrapper<WfIncident> wrapper = new LambdaQueryWrapper<WfIncident>();
         if (query.getStatus() != null) {
             wrapper.eq(WfIncident::getStatus, query.getStatus());
@@ -55,7 +58,12 @@ public class WfIncidentService {
             wrapper.like(WfIncident::getTitle, query.getKeyword().trim());
         }
         wrapper.orderByDesc(WfIncident::getId);
-        return PageResult.of(incidentMapper.selectPage(new Page<WfIncident>(query.getPageNum(), query.getPageSize()), wrapper));
+        Page<WfIncident> page = incidentMapper.selectPage(new Page<WfIncident>(query.getPageNum(), query.getPageSize()), wrapper);
+        List<WfIncidentVO> rows = new ArrayList<WfIncidentVO>();
+        for (WfIncident incident : page.getRecords()) {
+            rows.add(WfIncidentVO.from(incident));
+        }
+        return PageResult.of(rows, page.getTotal());
     }
 
     @Transactional(rollbackFor = Exception.class)

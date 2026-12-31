@@ -2,6 +2,7 @@ package com.example.permission.modules.auth.service;
 
 import com.example.permission.config.CaptchaConfig;
 import com.example.permission.common.constant.CacheKeys;
+import com.example.permission.common.exception.ServiceException;
 import com.example.permission.modules.auth.vo.CaptchaVO;
 import com.google.code.kaptcha.impl.DefaultKaptcha;
 import lombok.RequiredArgsConstructor;
@@ -64,15 +65,15 @@ public class CaptchaService {
             return;
         }
         if (uuid == null || uuid.isEmpty() || code == null || code.trim().isEmpty()) {
-            throw new com.example.permission.common.exception.ServiceException(1003, "请输入验证码");
+            throw new ServiceException(1003, "请输入验证码");
         }
         String key = CacheKeys.CAPTCHA + uuid;
         String expected = stringRedisTemplate.execute(GET_AND_DELETE, Collections.singletonList(key));
         if (expected == null) {
-            throw new com.example.permission.common.exception.ServiceException(1003, "验证码已过期，请刷新重试");
+            throw new ServiceException(1003, "验证码已过期，请刷新重试");
         }
         if (!expected.equalsIgnoreCase(code.trim())) {
-            throw new com.example.permission.common.exception.ServiceException(1003, "验证码错误");
+            throw new ServiceException(1003, "验证码错误");
         }
     }
 }

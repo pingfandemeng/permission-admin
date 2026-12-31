@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Executor;
 
 /**
  * 客户端信息解析 + 登录日志异步落库
@@ -20,7 +22,7 @@ public class ClientInfoHelper {
 
     /** 登录日志异步落库线程池（避免登录主链路多一次同步 DB 写） */
     @Resource(name = "logExecutor")
-    private java.util.concurrent.Executor logExecutor;
+    private Executor logExecutor;
 
     @Value("${captcha.expire-seconds:120}")
     private long captchaExpireSeconds;
@@ -174,7 +176,7 @@ public class ClientInfoHelper {
         return s != null && !s.trim().isEmpty();
     }
 
-    public static java.util.List<String> split(String s) {
+    public static List<String> split(String s) {
         return Arrays.asList(s.split(","));
     }
 }

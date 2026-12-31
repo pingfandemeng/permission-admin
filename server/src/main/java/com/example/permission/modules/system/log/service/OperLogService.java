@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.time.format.DateTimeFormatter;
@@ -49,7 +50,7 @@ public class OperLogService {
         } else {
             // 非超级管理员只能查看本人的操作日志，忽略操作人筛选条件
             if (login == null) {
-                return PageResult.of(java.util.Collections.<SysOperLog>emptyList(), 0);
+                return PageResult.of(Collections.<SysOperLog>emptyList(), 0);
             }
             wrapper.eq(SysOperLog::getOperId, login.getUserId());
         }

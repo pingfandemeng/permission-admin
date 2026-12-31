@@ -8,6 +8,7 @@ import com.example.permission.modules.system.user.mapper.UserMapper;
 import com.example.permission.modules.workflow.dto.WfDelegationDTO;
 import com.example.permission.modules.workflow.entity.WfDelegation;
 import com.example.permission.modules.workflow.mapper.WfDelegationMapper;
+import com.example.permission.modules.workflow.vo.WfDelegationVO;
 import com.example.permission.security.LoginUser;
 import com.example.permission.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -26,12 +28,17 @@ public class WfDelegationService {
     private final WfDelegationMapper delegationMapper;
     private final UserMapper userMapper;
 
-    public List<WfDelegation> mine() {
+    public List<WfDelegationVO> mine() {
         LoginUser login = requireLogin();
         expireDue();
-        return delegationMapper.selectList(new LambdaQueryWrapper<WfDelegation>()
+        List<WfDelegation> rows = delegationMapper.selectList(new LambdaQueryWrapper<WfDelegation>()
                 .and(w -> w.eq(WfDelegation::getFromUserId, login.getUserId()).or().eq(WfDelegation::getToUserId, login.getUserId()))
                 .orderByDesc(WfDelegation::getId));
+        List<WfDelegationVO> list = new ArrayList<WfDelegationVO>();
+        for (WfDelegation row : rows) {
+            list.add(WfDelegationVO.from(row));
+        }
+        return list;
     }
 
     @Transactional(rollbackFor = Exception.class)

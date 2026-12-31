@@ -1,6 +1,7 @@
 package com.example.permission.modules.system.profile.service;
 
 import com.example.permission.common.exception.ServiceException;
+import com.example.permission.modules.auth.service.AuthService;
 import com.example.permission.modules.system.profile.dto.ProfileUpdateDTO;
 import com.example.permission.modules.system.profile.dto.UpdatePasswordDTO;
 import com.example.permission.modules.system.user.entity.SysUser;
@@ -13,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+
 /**
  * 个人中心业务
  */
@@ -24,7 +27,7 @@ public class ProfileService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final PasswordPolicyService passwordPolicyService;
-    private final com.example.permission.modules.auth.service.AuthService authService;
+    private final AuthService authService;
 
     @Transactional(rollbackFor = Exception.class)
     public void updateProfile(ProfileUpdateDTO dto) {
@@ -59,7 +62,7 @@ public class ProfileService {
         SysUser update = new SysUser();
         update.setId(userId);
         update.setPassword(passwordEncoder.encode(dto.getNewPassword()));
-        update.setPwdUpdateTime(java.time.LocalDateTime.now());
+        update.setPwdUpdateTime(LocalDateTime.now());
         update.setNeedChangePwd(0);
         userMapper.updateById(update);
         // 改密后强制重新登录，旧 token 立即失效

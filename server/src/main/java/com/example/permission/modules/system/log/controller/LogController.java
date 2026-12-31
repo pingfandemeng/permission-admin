@@ -3,6 +3,7 @@ package com.example.permission.modules.system.log.controller;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
+import com.example.permission.common.util.IdUtils;
 import com.example.permission.modules.system.log.aspect.OperLog;
 import com.example.permission.modules.system.log.dto.LoginLogQuery;
 import com.example.permission.modules.system.log.dto.OperLogQuery;
@@ -20,8 +21,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.Arrays;
 
 /**
  * 日志接口：操作日志 + 登录日志
@@ -49,7 +48,7 @@ public class LogController {
     @OperLog(title = "操作日志", businessType = Constants.BUSINESS_DELETE)
     @DeleteMapping("/oper-logs/{ids}")
     public R<Void> deleteOperLogs(@PathVariable String ids) {
-        operLogService.deleteByIds(parseIds(ids));
+        operLogService.deleteByIds(IdUtils.parseIds(ids));
         return R.ok();
     }
 
@@ -76,7 +75,7 @@ public class LogController {
     @OperLog(title = "登录日志", businessType = Constants.BUSINESS_DELETE)
     @DeleteMapping("/login-logs/{ids}")
     public R<Void> deleteLoginLogs(@PathVariable String ids) {
-        loginLogService.deleteByIds(parseIds(ids));
+        loginLogService.deleteByIds(IdUtils.parseIds(ids));
         return R.ok();
     }
 
@@ -87,20 +86,5 @@ public class LogController {
     public R<Void> cleanLoginLogs() {
         loginLogService.clean();
         return R.ok();
-    }
-
-    private java.util.List<Long> parseIds(String ids) {
-        java.util.List<Long> list = new java.util.ArrayList<>();
-        if (ids == null || ids.trim().isEmpty()) {
-            return list;
-        }
-        Arrays.stream(ids.split(",")).map(String::trim).filter(s -> !s.isEmpty())
-                .forEach(s -> {
-                    try {
-                        list.add(Long.valueOf(s));
-                    } catch (NumberFormatException ignored) {
-                    }
-                });
-        return list;
     }
 }

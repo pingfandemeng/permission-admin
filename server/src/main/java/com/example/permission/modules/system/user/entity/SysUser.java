@@ -7,6 +7,8 @@ import com.example.permission.common.core.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.time.LocalDateTime;
+
 /**
  * 用户表 sys_user
  */
@@ -27,7 +29,7 @@ public class SysUser extends BaseEntity {
     private String password;
 
     /** 密码最后修改时间 */
-    private java.time.LocalDateTime pwdUpdateTime;
+    private LocalDateTime pwdUpdateTime;
 
     /** 首次登录需强制改密：0 否，1 是 */
     private Integer needChangePwd;

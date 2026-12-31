@@ -3,6 +3,8 @@ package com.example.permission.modules.system.notice.controller;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
+import com.example.permission.common.exception.ServiceException;
+import com.example.permission.common.util.IdUtils;
 import com.example.permission.modules.system.log.aspect.OperLog;
 import com.example.permission.modules.system.notice.dto.NoticeDTO;
 import com.example.permission.modules.system.notice.dto.NoticeQuery;
@@ -23,8 +25,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @Tag(name = "10-通知公告")
@@ -71,7 +71,7 @@ public class NoticeController {
     @OperLog(title = "通知公告", businessType = Constants.BUSINESS_DELETE)
     @DeleteMapping("/notices/{ids}")
     public R<Void> delete(@PathVariable String ids) {
-        noticeService.deleteByIds(parseIds(ids));
+        noticeService.deleteByIds(IdUtils.parseIds(ids));
         return R.ok();
     }
 
@@ -106,22 +106,8 @@ public class NoticeController {
     private Long requireUserId() {
         Long userId = SecurityUtils.getUserId();
         if (userId == null) {
-            throw new com.example.permission.common.exception.ServiceException(401, "未登录或登录已过期");
+            throw new ServiceException(401, "未登录或登录已过期");
         }
         return userId;
-    }
-
-    private List<Long> parseIds(String ids) {
-        List<Long> list = new ArrayList<>();
-        if (ids == null || ids.trim().isEmpty()) {
-            return list;
-        }
-        Arrays.stream(ids.split(",")).map(String::trim).filter(s -> !s.isEmpty()).forEach(s -> {
-            try {
-                list.add(Long.valueOf(s));
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        return list;
     }
 }

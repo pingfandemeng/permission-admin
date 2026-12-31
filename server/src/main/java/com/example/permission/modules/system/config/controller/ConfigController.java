@@ -3,6 +3,7 @@ package com.example.permission.modules.system.config.controller;
 import com.example.permission.common.constant.Constants;
 import com.example.permission.common.core.PageResult;
 import com.example.permission.common.core.R;
+import com.example.permission.common.util.IdUtils;
 import com.example.permission.modules.system.config.dto.ConfigDTO;
 import com.example.permission.modules.system.config.dto.ConfigQuery;
 import com.example.permission.modules.system.config.entity.SysConfig;
@@ -21,10 +22,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 
 @Tag(name = "08-参数配置")
 @RestController
@@ -70,21 +67,7 @@ public class ConfigController {
     @OperLog(title = "参数配置", businessType = Constants.BUSINESS_DELETE)
     @DeleteMapping("/{ids}")
     public R<Void> delete(@PathVariable String ids) {
-        configService.deleteByIds(parseIds(ids));
+        configService.deleteByIds(IdUtils.parseIds(ids));
         return R.ok();
-    }
-
-    private List<Long> parseIds(String ids) {
-        List<Long> list = new ArrayList<>();
-        if (ids == null || ids.trim().isEmpty()) {
-            return list;
-        }
-        Arrays.stream(ids.split(",")).map(String::trim).filter(s -> !s.isEmpty()).forEach(s -> {
-            try {
-                list.add(Long.valueOf(s));
-            } catch (NumberFormatException ignored) {
-            }
-        });
-        return list;
     }
 }

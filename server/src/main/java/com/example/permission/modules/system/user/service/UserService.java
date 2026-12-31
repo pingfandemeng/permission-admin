@@ -35,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -82,6 +83,7 @@ public class UserService {
         List<UserVO> rows = page.getRecords().stream().map(this::toVO).collect(Collectors.toList());
         // 填充登录失败锁定状态（Redis login:fail:{username}），整页一次性 pipeline 取
         fillLockState(rows, configService.getLoginMaxFailCount());
+        fillRoleNames(rows);
         return PageResult.of(rows, page.getTotal());
     }
 
@@ -116,7 +118,7 @@ public class UserService {
         SysUser user = new SysUser();
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        user.setPwdUpdateTime(java.time.LocalDateTime.now());
+        user.setPwdUpdateTime(LocalDateTime.now());
         // 新建用户默认首次登录需改密（与 admin 无关，新建的都是普通账号）
         user.setNeedChangePwd(1);
         user.setNickname(dto.getNickname().trim());
@@ -245,7 +247,7 @@ public class UserService {
         SysUser user = new SysUser();
         user.setId(id);
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        user.setPwdUpdateTime(java.time.LocalDateTime.now());
+        user.setPwdUpdateTime(LocalDateTime.now());
         // 管理员重置密码后，除内置 admin 外都要求下次登录强制改密
         if (!isSuperAdminAccount(exist)) {
             user.setNeedChangePwd(1);
@@ -338,7 +340,7 @@ public class UserService {
     private void saveRoles(Long userId, List<Long> roleIds) {
         List<Long> distinct = new ArrayList<>();
         if (!CollectionUtils.isEmpty(roleIds)) {
-            distinct = roleIds.stream().filter(java.util.Objects::nonNull).distinct().collect(Collectors.toList());
+            distinct = roleIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
         }
         if (!distinct.isEmpty()) {
             List<SysRole> roles = roleMapper.selectBatchIds(distinct);
@@ -430,7 +432,7 @@ public class UserService {
     /**
      * 列表页批量填充角色名称：一条 SQL 查完整页用户的角色，替代逐行查询的 N+1
      */
-    public List<UserVO> fillRoleNames(List<UserVO> rows) {
+    private List<UserVO> fillRoleNames(List<UserVO> rows) {
         if (rows == null || rows.isEmpty()) {
             return rows;
         }
