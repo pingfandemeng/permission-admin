@@ -37,7 +37,7 @@ const total = ref(0)
 const drawerRef = ref()
 const query = reactive({ pageNum: 1, pageSize: 10 })
 function statusText(status) {
-  return { 1: '审批中', 2: '已通过', 3: '已拒绝', 4: '已撤回', 6: '已终止', 7: '异常' }[status] || status
+  return { 1: '审批中', 2: '已通过', 3: '已拒绝', 4: '已撤回', 5: '已退回', 6: '已终止', 7: '异常' }[status] || status
 }
 async function load() {
   loading.value = true

@@ -52,6 +52,7 @@ public class AuthService {
     private final StringRedisTemplate stringRedisTemplate;
     private final RateLimitService rateLimitService;
     private final com.example.permission.modules.system.config.service.ConfigService configService;
+    private final com.example.permission.modules.workflow.mapper.WfRoleGrantMapper roleGrantMapper;
 
     /** 失败计数原子自增并保证有 TTL（ARGC[1]=过期秒数），避免中途异常留下永不过期的锁 */
     private static final DefaultRedisScript<Long> INCR_WITH_TTL = new DefaultRedisScript<>(
@@ -194,6 +195,10 @@ public class AuthService {
         } else {
             List<String> perms = menuMapper.selectPermsByUserId(user.getId());
             loginUser.setPermissions(perms == null ? Collections.emptyList() : perms);
+        }
+        java.time.LocalDateTime expire = roleGrantMapper.selectEarliestTempExpire(user.getId());
+        if (expire != null) {
+            loginUser.setTempAuthExpireAt(expire.atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli());
         }
         return loginUser;
     }

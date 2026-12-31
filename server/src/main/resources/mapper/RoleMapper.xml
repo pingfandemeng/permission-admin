@@ -5,6 +5,10 @@
 
     <select id="selectRoleIdsByUserId" resultType="java.lang.Long">
         SELECT role_id FROM sys_user_role WHERE user_id = #{userId}
+        UNION
+        SELECT role_id FROM wf_role_grant
+        WHERE user_id = #{userId} AND status = 1 AND grant_type = 2
+          AND start_time &lt;= NOW() AND expire_time IS NOT NULL AND expire_time &gt; NOW()
     </select>
 
     <select id="selectRolesByUserId" resultType="com.example.permission.modules.system.role.entity.SysRole">

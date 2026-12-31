@@ -12,6 +12,7 @@ public class WfScheduleTask {
 
     private final WfEventService eventService;
     private final RoleApplyService roleApplyService;
+    private final com.example.permission.modules.workflow.service.WfReminderService reminderService;
 
     @Scheduled(fixedDelay = 30000)
     public void retryEvents() {
@@ -21,5 +22,10 @@ public class WfScheduleTask {
     @Scheduled(fixedDelay = 60000)
     public void revokeExpiredGrants() {
         roleApplyService.revokeExpired();
+    }
+
+    @Scheduled(fixedDelay = 60000)
+    public void scanReminders() {
+        reminderService.scan();
     }
 }

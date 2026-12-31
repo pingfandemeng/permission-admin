@@ -45,6 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
     private final JsonResponseWriter jsonWriter;
+    private final com.example.permission.modules.workflow.service.TempGrantRefreshService tempGrantRefreshService;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -60,6 +61,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 continue;
             }
             loginUser.setToken(token);
+            LoginUser refreshed = tempGrantRefreshService.refreshIfExpired(loginUser);
+            if (refreshed != loginUser) {
+                long remain = claims.getExpiration() == null ? 1L
+                        : Math.max(1L, (claims.getExpiration().getTime() - System.currentTimeMillis()) / 1000L);
+                tokenService.saveSession(claims.getId(), refreshed.getUserId(), refreshed, remain);
+                loginUser = refreshed;
+            }
             // 刷新会话最近活跃时间（TokenService 内部按会话 60 秒节流，不会每个请求都写 Redis）
             tokenService.touchActive(claims.getId(), claims.getExpiration() == null ? 0L
                     : Math.max(0L, (claims.getExpiration().getTime() - System.currentTimeMillis()) / 1000L));

@@ -26,7 +26,12 @@ public interface WfSupportMapper {
 
     @Select("<script>"
             + "SELECT DISTINCT u.* FROM sys_user u "
-            + "INNER JOIN sys_user_role ur ON ur.user_id = u.id "
+            + "INNER JOIN ("
+            + "  SELECT user_id, role_id FROM sys_user_role "
+            + "  UNION "
+            + "  SELECT user_id, role_id FROM wf_role_grant "
+            + "  WHERE status = 1 AND grant_type = 2 AND start_time &lt;= NOW() AND expire_time IS NOT NULL AND expire_time &gt; NOW() "
+            + ") ur ON ur.user_id = u.id "
             + "WHERE u.deleted = 0 AND u.status = 0 AND ur.role_id IN "
             + "<foreach collection='roleIds' item='roleId' open='(' separator=',' close=')'>#{roleId}</foreach>"
             + "</script>")

@@ -21,4 +21,14 @@ public class WfDetailVO {
     private Long myTaskId;
     private boolean canApprove;
     private boolean canWithdraw;
+    private boolean canReturn;
+    private boolean canTransfer;
+    private boolean canAddSign;
+    private boolean canUrge;
+    private boolean canResubmit;
+    private Integer formRevision;
+    private Long definitionVersionId;
+    private java.util.Map<String, String> fieldAccess;
+    private java.util.List<java.util.Map<String, Object>> returnTargets;
+    private java.util.List<String> availableActions;
 }

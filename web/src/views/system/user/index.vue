@@ -118,6 +118,16 @@
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" placeholder="请输入手机号" />
         </el-form-item>
+        <el-form-item label="主部门">
+          <el-select v-model="form.deptId" clearable filterable placeholder="选择主部门" style="width: 100%">
+            <el-option v-for="d in deptOptions" :key="d.id" :label="d.deptName" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="岗位">
+          <el-select v-model="form.postIds" multiple filterable placeholder="选择岗位" style="width: 100%">
+            <el-option v-for="p in postOptions" :key="p.id" :label="p.postName" :value="p.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item v-if="!dialog.isEdit || userStore.hasPerm('system:user:assignRole')" label="角色" prop="roleIds">
           <el-select v-model="form.roleIds" multiple placeholder="选择角色" style="width: 100%">
             <el-option v-for="r in roleOptions" :key="r.id" :label="r.roleName" :value="r.id" />
@@ -180,6 +190,7 @@ import {
   assignUserRoles,
   listRoleOptions
 } from '@/api/user'
+import { deptOptions as fetchDeptOptions, getUserOrg, postOptions as fetchPostOptions, saveUserOrg } from '@/api/org'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -188,6 +199,8 @@ const rows = ref([])
 const total = ref(0)
 const selection = ref([])
 const roleOptions = ref([])
+const deptOptions = ref([])
+const postOptions = ref([])
 
 const query = reactive({ pageNum: 1, pageSize: 10, username: '', nickname: '', status: undefined })
 
@@ -200,6 +213,8 @@ const form = reactive({
   email: '',
   phone: '',
   roleIds: [],
+  deptId: null,
+  postIds: [],
   status: 0,
   remark: ''
 })
@@ -241,6 +256,8 @@ function resetForm() {
   form.email = ''
   form.phone = ''
   form.roleIds = []
+  form.deptId = null
+  form.postIds = []
   form.status = 0
   form.remark = ''
   formRef.value?.clearValidate()
@@ -265,6 +282,9 @@ async function openEdit(row) {
   form.roleIds = data.roleIds || []
   form.status = data.status
   form.remark = data.remark
+  const org = await getUserOrg(row.id)
+  form.deptId = org?.deptId || null
+  form.postIds = org?.postIds || []
   dialog.visible = true
 }
 
@@ -288,9 +308,10 @@ async function submitForm() {
         payload.roleIds = form.roleIds
       }
       await updateUser(dialog.id, payload)
+      await saveUserOrg(dialog.id, { deptId: form.deptId, postIds: form.postIds })
       ElMessage.success('修改成功')
     } else {
-      await addUser({
+      const userId = await addUser({
         username: form.username,
         password: form.password,
         nickname: form.nickname,
@@ -300,6 +321,7 @@ async function submitForm() {
         status: form.status,
         remark: form.remark
       })
+      if (userId) await saveUserOrg(userId, { deptId: form.deptId, postIds: form.postIds })
       ElMessage.success('新增成功')
     }
     dialog.visible = false
@@ -420,9 +442,11 @@ async function loadRoleOptions() {
   roleOptions.value = await listRoleOptions()
 }
 
-onMounted(() => {
+onMounted(async () => {
   loadList()
   loadRoleOptions()
+  deptOptions.value = (await fetchDeptOptions()) || []
+  postOptions.value = (await fetchPostOptions()) || []
 })
 </script>
 

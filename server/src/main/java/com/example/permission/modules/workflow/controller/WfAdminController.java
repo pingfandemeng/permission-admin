@@ -45,6 +45,9 @@ public class WfAdminController {
     private final WfAdminService adminService;
     private final WfQueryService queryService;
     private final WfEngineService engineService;
+    private final com.example.permission.modules.workflow.service.AssigneeResolver assigneeResolver;
+    private final com.example.permission.modules.workflow.service.WfIncidentService incidentService;
+    private final com.example.permission.modules.workflow.service.RoleApplyService roleApplyService;
 
     @GetMapping("/categories")
     @PreAuthorize("@ss.hasPermi('workflow:category:list')")
@@ -190,5 +193,76 @@ public class WfAdminController {
     @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
     public R<List<WfOptionVO>> roles() {
         return R.ok(queryService.roleAdminOptions());
+    }
+
+    @PostMapping("/definitions/preview-assignees")
+    @PreAuthorize("@ss.hasPermi('workflow:definition:edit')")
+    public R<java.util.List<com.example.permission.modules.workflow.vo.WfOptionVO>> preview(
+            @RequestBody java.util.Map<String, Object> body) {
+        com.example.permission.modules.workflow.engine.ProcessNode node =
+                new com.example.permission.modules.workflow.engine.ProcessNode();
+        node.setAssigneeType(String.valueOf(body.get("assigneeType")));
+        if (body.get("deptId") != null) {
+            node.setDeptId(Long.valueOf(String.valueOf(body.get("deptId"))));
+        }
+        if (body.get("postId") != null) {
+            node.setPostId(Long.valueOf(String.valueOf(body.get("postId"))));
+        }
+        if (body.get("leaderLevel") != null) {
+            node.setLeaderLevel(Integer.valueOf(String.valueOf(body.get("leaderLevel"))));
+        }
+        Long starterId = body.get("starterId") == null ? 1L : Long.valueOf(String.valueOf(body.get("starterId")));
+        java.util.List<com.example.permission.modules.system.user.entity.SysUser> users =
+                assigneeResolver.preview(node, starterId);
+        java.util.List<WfOptionVO> list = new java.util.ArrayList<WfOptionVO>();
+        for (com.example.permission.modules.system.user.entity.SysUser user : users) {
+            WfOptionVO vo = new WfOptionVO();
+            vo.setId(user.getId());
+            vo.setName(user.getNickname() == null ? user.getUsername() : user.getNickname());
+            vo.setExtra(user.getUsername());
+            list.add(vo);
+        }
+        return R.ok(list);
+    }
+
+    @GetMapping("/incidents")
+    @PreAuthorize("@ss.hasPermi('workflow:incident:list')")
+    public R<PageResult<com.example.permission.modules.workflow.entity.WfIncident>> incidents(@Validated WfPageQuery query) {
+        return R.ok(incidentService.page(query));
+    }
+
+    @PostMapping("/incidents/{id}/claim")
+    @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
+    public R<Void> claim(@PathVariable Long id) {
+        incidentService.claim(id);
+        return R.ok();
+    }
+
+    @PostMapping("/incidents/{id}/retry")
+    @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
+    public R<Void> retry(@PathVariable Long id) {
+        engineService.retryIncident(id);
+        return R.ok();
+    }
+
+    @PostMapping("/incidents/{id}/close")
+    @PreAuthorize("@ss.hasPermi('workflow:incident:handle')")
+    public R<Void> close(@PathVariable Long id, @RequestBody WfActionDTO dto) {
+        incidentService.close(id, dto == null ? null : dto.getReason());
+        return R.ok();
+    }
+
+    @GetMapping("/grants")
+    @PreAuthorize("@ss.hasPermi('workflow:grant:list')")
+    public R<PageResult<com.example.permission.modules.workflow.entity.WfRoleGrant>> grants(@Validated WfPageQuery query) {
+        return R.ok(roleApplyService.page(query));
+    }
+
+    @PostMapping("/grants/{id}/revoke")
+    @PreAuthorize("@ss.hasPermi('workflow:grant:revoke')")
+    public R<Void> revokeGrant(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
+        roleApplyService.revoke(id, dto == null ? null : dto.getReason(),
+                com.example.permission.security.SecurityUtils.getUserId());
+        return R.ok();
     }
 }

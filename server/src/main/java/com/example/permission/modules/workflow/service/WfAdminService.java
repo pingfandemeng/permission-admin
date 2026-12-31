@@ -40,6 +40,7 @@ public class WfAdminService {
     private final WfDefinitionVersionMapper versionMapper;
     private final ProcessGraphParser graphParser;
     private final WfJson wfJson;
+    private final FormSchemaValidator formSchemaValidator;
 
     public List<WfCategory> categories() {
         return categoryMapper.selectList(new LambdaQueryWrapper<WfCategory>()
@@ -201,12 +202,12 @@ public class WfAdminService {
         version.setProcessConfig(definition.getDraftConfig());
         version.setFormType(definition.getFormType());
         version.setFormId(definition.getFormId());
-        version.setFormSnapshot(form == null ? null : form.getFormSchema());
+        version.setFormSnapshot(form == null ? null : buildFormSnapshot(form));
         version.setBusinessType(definition.getBusinessType());
         version.setStartScope(definition.getStartScope() == null ? WfConstants.SCOPE_ALL : definition.getStartScope());
         version.setStartScopeConfig(definition.getStartScopeConfig());
         version.setAdvancedConfig(definition.getAdvancedConfig());
-        version.setSchemaVersion(1);
+        version.setSchemaVersion(2);
         version.setVersionDesc(versionDesc);
         version.setPublishUserId(login == null ? 0L : login.getUserId());
         version.setPublishUserName(login == null ? "system" : login.getUsername());
@@ -228,6 +229,22 @@ public class WfAdminService {
                 .orderByDesc(WfDefinitionVersion::getVersionNo));
     }
 
+    private String buildFormSnapshot(WfForm form) {
+        java.util.Map<String, Object> snapshot = new java.util.LinkedHashMap<String, Object>();
+        Object schema = wfJson.readValue(form.getFormSchema());
+        if (schema instanceof java.util.Map) {
+            snapshot.putAll((java.util.Map<String, Object>) schema);
+        } else {
+            snapshot.put("fields", schema);
+        }
+        snapshot.put("schemaVersion", 2);
+        snapshot.put("formVersion", form.getFormVersion());
+        snapshot.put("formOptions", wfJson.readValue(form.getFormOptions()));
+        snapshot.put("validateRules", wfJson.readValue(form.getValidateRules()));
+        snapshot.put("defaultValues", wfJson.readValue(form.getDefaultValues()));
+        return wfJson.write(snapshot);
+    }
+
     private void fillCategory(WfCategory category, WfCategoryDTO dto) {
         category.setParentId(dto.getParentId() == null ? 0L : dto.getParentId());
         category.setCategoryName(dto.getCategoryName().trim());
@@ -244,6 +261,7 @@ public class WfAdminService {
         form.setFormName(dto.getFormName().trim());
         form.setFormKey(dto.getFormKey().trim());
         form.setFormType(dto.getFormType() == null ? WfConstants.FORM_DYNAMIC : dto.getFormType());
+        formSchemaValidator.validateSchema(dto.getFormSchema());
         form.setFormSchema(wfJson.write(dto.getFormSchema()));
         form.setComponentPath(dto.getComponentPath());
         form.setBusinessType(dto.getBusinessType());

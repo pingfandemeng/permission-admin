@@ -46,6 +46,9 @@ public class LoginUser implements UserDetails, Serializable {
     /** 登录时间戳（秒级，用于 TTL 计算） */
     private Long loginTime;
 
+    /** 最近一笔临时授权到期时间（毫秒），到期后需重算权限 */
+    private Long tempAuthExpireAt;
+
     @JsonIgnore
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

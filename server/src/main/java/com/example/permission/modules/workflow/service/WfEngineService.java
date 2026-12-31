@@ -73,6 +73,15 @@ public class WfEngineService {
     private final WfEventService eventService;
     private final RoleApplyService roleApplyService;
     private final StringRedisTemplate redisTemplate;
+    private final AssigneeResolver assigneeResolver;
+    private final com.example.permission.modules.system.org.service.OrgService orgService;
+    private final com.example.permission.modules.system.org.mapper.DeptMapper deptMapper;
+    private final FormSchemaValidator formSchemaValidator;
+    private final FieldPolicyService fieldPolicyService;
+    private final WfIncidentService incidentService;
+    private final WfDelegationService delegationService;
+    private final com.example.permission.modules.workflow.mapper.WfSignGroupMapper signGroupMapper;
+    private final com.example.permission.modules.workflow.mapper.WfFormRevisionMapper formRevisionMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public Long start(WfStartDTO dto) {
@@ -95,11 +104,21 @@ public class WfEngineService {
             throw new ServiceException("流程发布版本不存在");
         }
         checkStartScope(version, login);
+        if (dto.getDefinitionVersionId() != null && !dto.getDefinitionVersionId().equals(version.getId())) {
+            throw new ServiceException("流程已发布新版本，请刷新后重新填写");
+        }
         Map<String, Object> formData = dto.getFormData() == null ? new HashMap<String, Object>() : new HashMap<String, Object>(dto.getFormData());
         if (WfConstants.BIZ_ROLE_APPLY.equals(version.getBusinessType())) {
             formData = roleApplyService.validateAndEnrich(formData);
         }
         ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        if (!WfConstants.BIZ_ROLE_APPLY.equals(version.getBusinessType()) && StringUtils.hasText(version.getFormSnapshot())) {
+            Map<String, String> access = fieldPolicyService.accessOf(graph, graph.getStart().getId(), true, false, false);
+            if (access == null || access.isEmpty()) {
+                access = formSchemaValidator.startAccess(version.getFormSnapshot());
+            }
+            formSchemaValidator.validateSubmit(version.getFormSnapshot(), formData, access, true);
+        }
         LocalDateTime now = LocalDateTime.now();
         WfInstance instance = new WfInstance();
         instance.setInstanceNo(nextNo("WF"));
@@ -114,6 +133,10 @@ public class WfEngineService {
         instance.setFormData(wfJson.write(formData));
         instance.setStarterId(login.getUserId());
         instance.setStarterName(displayName(login));
+        com.example.permission.modules.system.org.vo.UserOrgVO org = orgService.userOrg(login.getUserId());
+        instance.setStarterDeptId(org.getDeptId());
+        instance.setStarterDeptName(org.getDeptName());
+        instance.setFormRevision(1);
         instance.setStatus(WfConstants.INST_RUNNING);
         instance.setPriority(dto.getPriority() == null ? 0 : dto.getPriority());
         instance.setBusinessStatus(WfConstants.BIZ_NONE);
@@ -134,6 +157,7 @@ public class WfEngineService {
             throw e;
         }
         writeHistory(instance, null, graph.getStart(), "START", login, null, "发起申请", requestId, 1, formData);
+        saveRevision(instance, 1, null, login.getUserId(), formData, null);
         enter(instance, graph, graph.getStart().getNext(), version, requestId);
         return instance.getId();
     }
@@ -205,11 +229,24 @@ public class WfEngineService {
         if (!login.getUserId().equals(task.getAssigneeId())) {
             throw new ServiceException(403, "只能处理分配给自己的审批任务");
         }
+        if (task.getDelegateId() != null) {
+            com.example.permission.modules.workflow.entity.WfDelegation delegation =
+                    delegationService.match(task.getOriginalAssigneeId(), instance.getProcessKey());
+            if (delegation == null || !login.getUserId().equals(delegation.getToUserId())) {
+                throw new ServiceException("委托已失效，不能继续办理");
+            }
+        }
         WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
         if (forbidSelfApprove(version) && login.getUserId().equals(instance.getStarterId())) {
             throw new ServiceException("不能审批自己发起的申请");
         }
+        if (pass && dto != null && dto.getFormPatch() != null && !dto.getFormPatch().isEmpty()) {
+            applyFormPatch(instance, version, task, dto);
+        }
         LocalDateTime now = LocalDateTime.now();
+        if (pass && completeAfterSignIfNeeded(instance, task, login, dto)) {
+            return;
+        }
         task.setStatus(WfConstants.TASK_DONE);
         task.setResult(pass ? WfConstants.RESULT_APPROVE : WfConstants.RESULT_REJECT);
         task.setOpinion(dto == null ? null : dto.getOpinion());
@@ -228,6 +265,9 @@ public class WfEngineService {
         ProcessNode processNode = graph.require(task.getNodeId());
         String req = requestId(dto);
         if (!pass) {
+            if (task.getTaskType() != null && task.getTaskType() == WfConstants.TASK_TYPE_SIGN) {
+                rejectSignGroup(task);
+            }
             if (node != null) {
                 node.setRejectedCount(nvl(node.getRejectedCount()) + 1);
                 closeNode(node, WfConstants.NODE_REJECTED);
@@ -246,6 +286,10 @@ public class WfEngineService {
             nodeMapper.updateById(node);
         }
         writeHistory(instance, task, processNode, "APPROVE", login, task.getOpinion(), null, req, 1, null);
+        if (task.getTaskType() != null && task.getTaskType() == WfConstants.TASK_TYPE_SIGN) {
+            finishSignIfReady(instance, task, version, req);
+            return;
+        }
         boolean nodePassed = nodePassed(node, task);
         if (!nodePassed) {
             if (task.getApprovalMode() != null && task.getApprovalMode() == WfConstants.MODE_SEQ) {
@@ -263,6 +307,12 @@ public class WfEngineService {
     }
 
     private boolean nodePassed(WfNodeInstance node, WfTask task) {
+        Long openSigns = signGroupMapper.selectCount(new LambdaQueryWrapper<com.example.permission.modules.workflow.entity.WfSignGroup>()
+                .eq(com.example.permission.modules.workflow.entity.WfSignGroup::getNodeRunId, task.getNodeRunId())
+                .eq(com.example.permission.modules.workflow.entity.WfSignGroup::getStatus, 0));
+        if (openSigns != null && openSigns > 0) {
+            return false;
+        }
         int mode = task.getApprovalMode() == null ? WfConstants.MODE_OR : task.getApprovalMode();
         if (mode == WfConstants.MODE_OR) {
             return true;
@@ -275,7 +325,8 @@ public class WfEngineService {
         }
         Long pending = taskMapper.selectCount(new LambdaQueryWrapper<WfTask>()
                 .eq(WfTask::getNodeRunId, task.getNodeRunId())
-                .eq(WfTask::getStatus, WfConstants.TASK_PENDING));
+                .in(WfTask::getStatus, WfConstants.TASK_WAITING, WfConstants.TASK_PENDING, WfConstants.TASK_SUSPENDED)
+                .and(w -> w.isNull(WfTask::getTaskType).or().eq(WfTask::getTaskType, WfConstants.TASK_TYPE_APPROVE)));
         return pending == null || pending == 0;
     }
 
@@ -290,6 +341,10 @@ public class WfEngineService {
         }
         next.setStatus(WfConstants.TASK_PENDING);
         next.setReceiveTime(LocalDateTime.now());
+        WfDefinitionVersion version = versionMapper.selectById(instanceMapper.selectById(current.getInstanceId()).getDefinitionVersionId());
+        if (version != null) {
+            applyDue(next, graphParser.parse(version.getProcessConfig()).require(next.getNodeId()));
+        }
         taskMapper.updateById(next);
         WfInstance instance = instanceMapper.selectById(current.getInstanceId());
         messageService.send(instance.getId(), next.getId(), null, WfConstants.MSG_TODO,
@@ -339,7 +394,7 @@ public class WfEngineService {
     }
 
     private void openApprove(WfInstance instance, ProcessNode node, WfDefinitionVersion version) {
-        List<SysUser> users = resolveAssignees(node);
+        List<SysUser> users = assigneeResolver.resolve(node, instance);
         if (forbidSelfApprove(version)) {
             List<SysUser> filtered = new ArrayList<SysUser>();
             for (SysUser user : users) {
@@ -383,11 +438,17 @@ public class WfEngineService {
             task.setNodeRunId(runId);
             task.setTaskType(1);
             task.setApprovalMode(mode);
-            task.setAssigneeType("role".equals(node.getAssigneeType()) ? WfConstants.ASSIGNEE_ROLE : WfConstants.ASSIGNEE_USER);
-            task.setAssigneeId(user.getId());
-            task.setAssigneeName(userName(user));
+            SysUser actual = applyDelegation(user, node, instance);
+            task.setAssigneeType(assigneeTypeOf(node.getAssigneeType()));
+            task.setAssigneeId(actual.getId());
+            task.setAssigneeName(userName(actual));
             task.setOriginalAssigneeId(user.getId());
             task.setOriginalAssigneeName(userName(user));
+            if (!actual.getId().equals(user.getId())) {
+                com.example.permission.modules.workflow.entity.WfDelegation matched =
+                        delegationService.match(user.getId(), instance.getProcessKey());
+                task.setDelegateId(matched == null ? null : matched.getId());
+            }
             if ("role".equals(node.getAssigneeType()) && node.getAssigneeIds() != null && node.getAssigneeIds().size() == 1) {
                 task.setSourceRoleId(node.getAssigneeIds().get(0));
             }
@@ -397,13 +458,16 @@ public class WfEngineService {
             boolean active = mode != WfConstants.MODE_SEQ || slot == 1;
             task.setStatus(active ? WfConstants.TASK_PENDING : WfConstants.TASK_WAITING);
             task.setReceiveTime(active ? LocalDateTime.now() : null);
+            if (active) {
+                applyDue(task, node);
+            }
             task.setUrgeCount(0);
             task.setLockVersion(0);
             taskMapper.insert(task);
             if (active) {
                 messageService.send(instance.getId(), task.getId(), null, WfConstants.MSG_TODO,
                         "待你审批", instance.getTitle(), instance.getStarterId(), instance.getStarterName(),
-                        user.getId(), userName(user), "todo:" + task.getId());
+                        actual.getId(), userName(actual), "todo:" + task.getId());
             }
             slot++;
         }
@@ -616,7 +680,148 @@ public class WfEngineService {
         instance.setStatus(WfConstants.INST_ERROR);
         instance.setErrorMsg(message);
         instanceMapper.updateById(instance);
-        writeHistory(instance, null, null, "ERROR", null, null, message, "error-" + instance.getId(), 1, null);
+        writeHistory(instance, null, null, "ERROR", null, null, message, "error-" + instance.getId() + "-" + System.currentTimeMillis(), 1, null);
+        incidentService.open(instance, "ENGINE", instance.getTitle(), message, instance.getCurrentNodeId(), null, null);
+    }
+
+    private void applyFormPatch(WfInstance instance, WfDefinitionVersion version, WfTask task, WfActionDTO dto) {
+        if (dto.getFormRevision() != null && instance.getFormRevision() != null
+                && !dto.getFormRevision().equals(instance.getFormRevision())) {
+            throw new ServiceException("表单已被他人更新，请刷新后重试");
+        }
+        ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        Map<String, String> access = fieldPolicyService.accessOf(graph, task.getNodeId(), false, false, false);
+        Map<String, Object> current = wfJson.readMap(instance.getFormData());
+        Map<String, Object> merged = fieldPolicyService.mergePatch(current, dto.getFormPatch(), access, version.getFormSnapshot());
+        formSchemaValidator.validateSubmit(version.getFormSnapshot(), dto.getFormPatch(), access, false);
+        formSchemaValidator.validateSubmit(version.getFormSnapshot(), merged, null, true);
+        int nextRev = (instance.getFormRevision() == null ? 0 : instance.getFormRevision()) + 1;
+        instance.setFormData(wfJson.write(merged));
+        instance.setFormRevision(nextRev);
+        instanceMapper.updateById(instance);
+        saveRevision(instance, nextRev, task.getNodeRunId(), task.getAssigneeId(), merged, dto.getFormPatch().keySet());
+    }
+
+    private void saveRevision(WfInstance instance, int rev, String runId, Long userId, Map<String, Object> form, java.util.Collection<String> changed) {
+        com.example.permission.modules.workflow.entity.WfFormRevision row = new com.example.permission.modules.workflow.entity.WfFormRevision();
+        row.setInstanceId(instance.getId());
+        row.setRevisionNo(rev);
+        row.setNodeRunId(runId);
+        row.setSubmitterId(userId);
+        row.setFormData(wfJson.write(form));
+        row.setChangedKeys(changed == null ? null : wfJson.write(changed));
+        row.setCreateTime(LocalDateTime.now());
+        formRevisionMapper.insert(row);
+    }
+
+    private SysUser applyDelegation(SysUser user, ProcessNode node, WfInstance instance) {
+        if (Boolean.FALSE.equals(node.getAllowDelegate())) {
+            return user;
+        }
+        com.example.permission.modules.workflow.entity.WfDelegation delegation =
+                delegationService.match(user.getId(), instance.getProcessKey());
+        if (delegation == null) {
+            return user;
+        }
+        SysUser target = userMapper.selectById(delegation.getToUserId());
+        if (target == null || !Constants.STATUS_NORMAL.equals(target.getStatus())) {
+            return user;
+        }
+        if (target.getId().equals(instance.getStarterId())) {
+            return user;
+        }
+        return target;
+    }
+
+    private void applyDue(WfTask task, ProcessNode node) {
+        int hours = node.getDueHours() == null ? 24 : node.getDueHours();
+        if (hours <= 0) {
+            return;
+        }
+        LocalDateTime due = LocalDateTime.now().plusHours(hours);
+        task.setDueTime(due);
+        int before = node.getRemindBeforeHours() == null ? 2 : node.getRemindBeforeHours();
+        task.setRemindBeforeTime(due.minusHours(Math.max(before, 0)));
+        task.setRemindStage(0);
+    }
+
+    private int assigneeTypeOf(String type) {
+        if ("role".equals(type)) {
+            return WfConstants.ASSIGNEE_ROLE;
+        }
+        if ("user".equals(type) || type == null) {
+            return WfConstants.ASSIGNEE_USER;
+        }
+        return WfConstants.ASSIGNEE_DEPT;
+    }
+
+    private boolean completeAfterSignIfNeeded(WfInstance instance, WfTask task, LoginUser login, WfActionDTO dto) {
+        return false;
+    }
+
+    private void rejectSignGroup(WfTask task) {
+        if (task.getSignGroupId() == null) {
+            return;
+        }
+        com.example.permission.modules.workflow.entity.WfSignGroup group = signGroupMapper.selectById(task.getSignGroupId());
+        if (group != null) {
+            group.setStatus(2);
+            signGroupMapper.updateById(group);
+        }
+    }
+
+    private void finishSignIfReady(WfInstance instance, WfTask task, WfDefinitionVersion version, String req) {
+        if (task.getSignGroupId() == null) {
+            return;
+        }
+        Long pending = taskMapper.selectCount(new LambdaQueryWrapper<WfTask>()
+                .eq(WfTask::getSignGroupId, task.getSignGroupId())
+                .eq(WfTask::getStatus, WfConstants.TASK_PENDING));
+        if (pending != null && pending > 0) {
+            return;
+        }
+        com.example.permission.modules.workflow.entity.WfSignGroup group = signGroupMapper.selectById(task.getSignGroupId());
+        if (group == null) {
+            return;
+        }
+        group.setStatus(1);
+        signGroupMapper.updateById(group);
+        WfTask parent = taskMapper.selectById(group.getParentTaskId());
+        if (parent == null) {
+            return;
+        }
+        if ("before".equals(group.getSignType())) {
+            parent.setStatus(WfConstants.TASK_PENDING);
+            parent.setReceiveTime(LocalDateTime.now());
+            taskMapper.updateById(parent);
+            messageService.send(instance.getId(), parent.getId(), null, WfConstants.MSG_TODO,
+                    "待你审批", instance.getTitle(), instance.getStarterId(), instance.getStarterName(),
+                    parent.getAssigneeId(), parent.getAssigneeName(), "todo:" + parent.getId() + ":resume");
+            return;
+        }
+        parent.setStatus(WfConstants.TASK_DONE);
+        parent.setResult(WfConstants.RESULT_APPROVE);
+        parent.setHandleTime(LocalDateTime.now());
+        taskMapper.updateById(parent);
+        WfNodeInstance node = nodeMapper.selectOne(new LambdaQueryWrapper<WfNodeInstance>()
+                .eq(WfNodeInstance::getNodeRunId, parent.getNodeRunId()).last("LIMIT 1"));
+        if (node != null) {
+            node.setApprovedCount(nvl(node.getApprovedCount()) + 1);
+            nodeMapper.updateById(node);
+        }
+        ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        ProcessNode processNode = graph.require(parent.getNodeId());
+        if (nodePassed(node, parent)) {
+            if (node != null) {
+                closeNode(node, WfConstants.NODE_PASSED);
+            }
+            if (parent.getApprovalMode() != null && parent.getApprovalMode() == WfConstants.MODE_OR) {
+                cancelOpenTasksOfRun(parent.getNodeRunId(), "或签已通过");
+            }
+            enter(instance, graph, processNode.getNext(), version, req);
+        } else if (parent.getApprovalMode() != null && parent.getApprovalMode() == WfConstants.MODE_SEQ) {
+            activateNext(parent);
+        }
     }
 
     private void writeHistory(WfInstance instance, WfTask task, ProcessNode node, String action,
@@ -709,5 +914,286 @@ public class WfEngineService {
 
     private int nvl(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void returnTask(Long taskId, com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        if (dto == null || !StringUtils.hasText(dto.getReason())) {
+            throw new ServiceException("退回必须填写原因");
+        }
+        LoginUser login = requireLogin();
+        WfTask task = requirePendingTask(taskId, login);
+        WfInstance instance = lockRunning(task.getInstanceId());
+        WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
+        ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        ProcessNode node = graph.require(task.getNodeId());
+        if (Boolean.FALSE.equals(node.getAllowReturn())) {
+            throw new ServiceException("当前节点不允许退回");
+        }
+        String target = StringUtils.hasText(dto.getTargetNodeId()) ? dto.getTargetNodeId() : "start";
+        cancelOpenTasks(instance.getId(), "审批退回");
+        WfNodeInstance nodeInstance = nodeMapper.selectOne(new LambdaQueryWrapper<WfNodeInstance>()
+                .eq(WfNodeInstance::getNodeRunId, task.getNodeRunId()).last("LIMIT 1"));
+        if (nodeInstance != null) {
+            closeNode(nodeInstance, WfConstants.NODE_RETURNED);
+        }
+        writeHistory(instance, task, node, "RETURN", login, dto.getOpinion(), dto.getReason(), requestId(toAction(dto)), 1, null);
+        if ("start".equals(target) || graph.getStart().getId().equals(target)) {
+            instance.setStatus(WfConstants.INST_RETURNED);
+            instance.setCurrentNodeId(graph.getStart().getId());
+            instance.setCurrentNodeName(graph.getStart().getName());
+            instance.setCurrentNodeRunId(null);
+            instanceMapper.updateById(instance);
+            messageService.send(instance.getId(), task.getId(), null, WfConstants.MSG_RETURNED,
+                    "申请被退回", instance.getTitle(), login.getUserId(), displayName(login),
+                    instance.getStarterId(), instance.getStarterName(), "return:" + instance.getId() + ":" + instance.getSubmitCount());
+            return;
+        }
+        enter(instance, graph, target, version, requestId(toAction(dto)));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void transfer(Long taskId, com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        if (dto == null || dto.getTargetUserId() == null || !StringUtils.hasText(dto.getReason())) {
+            throw new ServiceException("转办必须指定接收人并填写原因");
+        }
+        LoginUser login = requireLogin();
+        WfTask task = requirePendingTask(taskId, login);
+        WfInstance instance = lockRunning(task.getInstanceId());
+        WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
+        ProcessNode node = graphParser.parse(version.getProcessConfig()).require(task.getNodeId());
+        if (Boolean.FALSE.equals(node.getAllowTransfer())) {
+            throw new ServiceException("当前节点不允许转办");
+        }
+        if (dto.getTargetUserId().equals(login.getUserId()) || dto.getTargetUserId().equals(instance.getStarterId())) {
+            throw new ServiceException("不能转办给自己或发起人");
+        }
+        SysUser target = userMapper.selectById(dto.getTargetUserId());
+        if (target == null || !Constants.STATUS_NORMAL.equals(target.getStatus())) {
+            throw new ServiceException("转办对象不存在或已停用");
+        }
+        task.setStatus(WfConstants.TASK_TRANSFERRED);
+        task.setCancelReason(dto.getReason());
+        task.setHandleTime(LocalDateTime.now());
+        task.setOperatorId(login.getUserId());
+        task.setOperatorName(displayName(login));
+        taskMapper.updateById(task);
+        WfTask next = copySeat(task, target);
+        taskMapper.insert(next);
+        writeHistory(instance, task, node, "TRANSFER", login, null, dto.getReason(), requestId(toAction(dto)), 1, null);
+        messageService.send(instance.getId(), next.getId(), null, WfConstants.MSG_TRANSFER,
+                "转办给你审批", instance.getTitle(), login.getUserId(), displayName(login),
+                target.getId(), userName(target), "transfer:" + next.getId());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void addSign(Long taskId, com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        if (dto == null || dto.getUserIds() == null || dto.getUserIds().isEmpty() || !StringUtils.hasText(dto.getReason())) {
+            throw new ServiceException("加签必须选择人员并填写原因");
+        }
+        LoginUser login = requireLogin();
+        WfTask task = requirePendingTask(taskId, login);
+        if (task.getTaskType() != null && task.getTaskType() == WfConstants.TASK_TYPE_SIGN) {
+            throw new ServiceException("加签任务不能继续加签");
+        }
+        WfInstance instance = lockRunning(task.getInstanceId());
+        WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
+        ProcessNode node = graphParser.parse(version.getProcessConfig()).require(task.getNodeId());
+        if (Boolean.FALSE.equals(node.getAllowAddSign())) {
+            throw new ServiceException("当前节点不允许加签");
+        }
+        String signType = "after".equalsIgnoreCase(dto.getSignType()) ? "after" : "before";
+        com.example.permission.modules.workflow.entity.WfSignGroup group = new com.example.permission.modules.workflow.entity.WfSignGroup();
+        group.setInstanceId(instance.getId());
+        group.setNodeRunId(task.getNodeRunId());
+        group.setParentTaskId(task.getId());
+        group.setSignType(signType);
+        group.setStatus(0);
+        group.setCreateTime(LocalDateTime.now());
+        group.setUpdateTime(LocalDateTime.now());
+        signGroupMapper.insert(group);
+        if ("before".equals(signType)) {
+            task.setStatus(WfConstants.TASK_SUSPENDED);
+            taskMapper.updateById(task);
+        } else {
+            task.setStatus(WfConstants.TASK_SUSPENDED);
+            taskMapper.updateById(task);
+        }
+        int slot = 1000;
+        for (Long userId : dto.getUserIds()) {
+            if (userId == null || userId.equals(login.getUserId()) || userId.equals(instance.getStarterId())) {
+                throw new ServiceException("加签对象不合法");
+            }
+            SysUser user = userMapper.selectById(userId);
+            if (user == null || !Constants.STATUS_NORMAL.equals(user.getStatus())) {
+                throw new ServiceException("加签对象不存在或已停用");
+            }
+            WfTask sign = copySeat(task, user);
+            sign.setTaskType(WfConstants.TASK_TYPE_SIGN);
+            sign.setParentTaskId(task.getId());
+            sign.setSignGroupId(group.getId());
+            sign.setSlotNo(slot++);
+            sign.setApprovalMode(WfConstants.MODE_AND);
+            taskMapper.insert(sign);
+            messageService.send(instance.getId(), sign.getId(), null, WfConstants.MSG_TODO,
+                    "待你加签审批", instance.getTitle(), login.getUserId(), displayName(login),
+                    user.getId(), userName(user), "sign:" + sign.getId());
+        }
+        writeHistory(instance, task, node, "ADD_SIGN", login, null, dto.getReason(), requestId(toAction(dto)), 1, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void resubmit(Long instanceId, com.example.permission.modules.workflow.dto.WfResubmitDTO dto) {
+        LoginUser login = requireLogin();
+        WfInstance instance = instanceMapper.selectForUpdate(instanceId);
+        if (instance == null) {
+            throw new ServiceException("流程实例不存在");
+        }
+        if (!login.getUserId().equals(instance.getStarterId())) {
+            throw new ServiceException(403, "只能重新提交自己的申请");
+        }
+        if (instance.getStatus() == null || instance.getStatus() != WfConstants.INST_RETURNED) {
+            throw new ServiceException("当前状态不能重新提交");
+        }
+        WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
+        Map<String, Object> formData = dto.getFormData() == null ? wfJson.readMap(instance.getFormData()) : new HashMap<String, Object>(dto.getFormData());
+        if (WfConstants.BIZ_ROLE_APPLY.equals(version.getBusinessType())) {
+            formData = roleApplyService.validateAndEnrich(formData);
+        } else if (StringUtils.hasText(version.getFormSnapshot())) {
+            ProcessGraph startGraph = graphParser.parse(version.getProcessConfig());
+            Map<String, String> access = fieldPolicyService.accessOf(startGraph, startGraph.getStart().getId(), true, false, false);
+            formSchemaValidator.validateSubmit(version.getFormSnapshot(), formData, access, true);
+        }
+        int rev = (instance.getFormRevision() == null ? 0 : instance.getFormRevision()) + 1;
+        instance.setFormData(wfJson.write(formData));
+        instance.setFormRevision(rev);
+        instance.setSubmitCount((instance.getSubmitCount() == null ? 1 : instance.getSubmitCount()) + 1);
+        instance.setStatus(WfConstants.INST_RUNNING);
+        instanceMapper.updateById(instance);
+        saveRevision(instance, rev, null, login.getUserId(), formData, formData.keySet());
+        ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        writeHistory(instance, null, graph.getStart(), "RESUBMIT", login, null, "重新提交",
+                dto.getRequestId() == null ? UUID.randomUUID().toString().replace("-", "") : dto.getRequestId(), 1, formData);
+        enter(instance, graph, graph.getStart().getNext(), version,
+                dto.getRequestId() == null ? UUID.randomUUID().toString().replace("-", "") : dto.getRequestId());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void urge(Long instanceId, WfActionDTO dto) {
+        LoginUser login = requireLogin();
+        WfInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null) {
+            throw new ServiceException("流程实例不存在");
+        }
+        boolean admin = login.getPermissions() != null && (login.getPermissions().contains(Constants.ALL_PERMISSION)
+                || login.getPermissions().contains("workflow:instance:query"));
+        if (!login.getUserId().equals(instance.getStarterId()) && !admin) {
+            throw new ServiceException(403, "只能催办自己发起的申请");
+        }
+        if (instance.getStatus() == null || instance.getStatus() != WfConstants.INST_RUNNING) {
+            throw new ServiceException("当前流程不能催办");
+        }
+        List<WfTask> tasks = taskMapper.selectList(new LambdaQueryWrapper<WfTask>()
+                .eq(WfTask::getInstanceId, instanceId)
+                .eq(WfTask::getStatus, WfConstants.TASK_PENDING));
+        LocalDateTime now = LocalDateTime.now();
+        for (WfTask task : tasks) {
+            if (task.getLastUrgeTime() != null && task.getLastUrgeTime().plusMinutes(30).isAfter(now)) {
+                throw new ServiceException("催办过于频繁，请稍后再试");
+            }
+            if (task.getUrgeCount() != null && task.getUrgeCount() >= 3
+                    && task.getLastUrgeTime() != null && task.getLastUrgeTime().toLocalDate().equals(now.toLocalDate())) {
+                throw new ServiceException("今日催办次数已达上限");
+            }
+            task.setUrgeCount((task.getUrgeCount() == null ? 0 : task.getUrgeCount()) + 1);
+            task.setLastUrgeTime(now);
+            taskMapper.updateById(task);
+            messageService.send(instance.getId(), task.getId(), null, WfConstants.MSG_URGE,
+                    "请尽快审批", instance.getTitle(), login.getUserId(), displayName(login),
+                    task.getAssigneeId(), task.getAssigneeName(),
+                    "urge:" + task.getId() + ":" + (dto != null && StringUtils.hasText(dto.getRequestId()) ? dto.getRequestId() : now.toString()));
+        }
+        writeHistory(instance, null, null, "URGE", login, null, dto == null ? null : dto.getReason(),
+                requestId(dto), 1, null);
+    }
+
+    public void retryIncident(Long incidentId) {
+        com.example.permission.modules.workflow.entity.WfIncident incident = incidentService.require(incidentId);
+        WfInstance instance = instanceMapper.selectById(incident.getInstanceId());
+        if (instance == null) {
+            throw new ServiceException("流程实例不存在");
+        }
+        if (incident.getEventId() != null) {
+            eventService.execute(incident.getEventId());
+            incidentService.close(incidentId, "已重试业务事件");
+            return;
+        }
+        if (instance.getStatus() != null && instance.getStatus() == WfConstants.INST_ERROR) {
+            WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
+            ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+            String nodeId = StringUtils.hasText(incident.getNodeId()) ? incident.getNodeId() : instance.getCurrentNodeId();
+            if (!StringUtils.hasText(nodeId)) {
+                nodeId = graph.getStart().getNext();
+            }
+            instance.setStatus(WfConstants.INST_RUNNING);
+            instanceMapper.updateById(instance);
+            enter(instance, graph, nodeId, version, "retry-" + incidentId);
+            incidentService.close(incidentId, "已重新解析失败节点");
+            return;
+        }
+        throw new ServiceException("当前异常不能自动重试");
+    }
+
+    private WfTask requirePendingTask(Long taskId, LoginUser login) {
+        WfTask task = taskMapper.selectById(taskId);
+        if (task == null) {
+            throw new ServiceException("审批任务不存在");
+        }
+        if (task.getStatus() == null || task.getStatus() != WfConstants.TASK_PENDING) {
+            throw new ServiceException("任务已处理或尚未轮到当前审批人");
+        }
+        if (!login.getUserId().equals(task.getAssigneeId())) {
+            throw new ServiceException(403, "只能处理分配给自己的审批任务");
+        }
+        return task;
+    }
+
+    private WfTask copySeat(WfTask task, SysUser target) {
+        WfTask next = new WfTask();
+        next.setTaskNo(nextNo("TK"));
+        next.setInstanceId(task.getInstanceId());
+        next.setNodeId(task.getNodeId());
+        next.setNodeName(task.getNodeName());
+        next.setNodeRunId(task.getNodeRunId());
+        next.setTaskType(task.getTaskType() == null ? 1 : task.getTaskType());
+        next.setApprovalMode(task.getApprovalMode());
+        next.setAssigneeType(task.getAssigneeType());
+        next.setAssigneeId(target.getId());
+        next.setAssigneeName(userName(target));
+        next.setOriginalAssigneeId(task.getOriginalAssigneeId());
+        next.setOriginalAssigneeName(task.getOriginalAssigneeName());
+        next.setSourceRoleId(task.getSourceRoleId());
+        next.setParentTaskId(task.getId());
+        next.setSlotNo(task.getSlotNo());
+        next.setAssignmentNo((task.getAssignmentNo() == null ? 1 : task.getAssignmentNo()) + 1);
+        next.setSequenceNo(task.getSequenceNo());
+        next.setStatus(WfConstants.TASK_PENDING);
+        next.setReceiveTime(LocalDateTime.now());
+        next.setDueTime(task.getDueTime());
+        next.setRemindBeforeTime(task.getRemindBeforeTime());
+        next.setRemindStage(task.getRemindStage());
+        next.setUrgeCount(0);
+        next.setLockVersion(0);
+        return next;
+    }
+
+    private WfActionDTO toAction(com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        WfActionDTO action = new WfActionDTO();
+        if (dto != null) {
+            action.setOpinion(dto.getOpinion());
+            action.setReason(dto.getReason());
+            action.setRequestId(dto.getRequestId());
+        }
+        return action;
     }
 }

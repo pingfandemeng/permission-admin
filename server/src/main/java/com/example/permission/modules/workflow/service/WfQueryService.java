@@ -51,6 +51,9 @@ public class WfQueryService {
     private final RoleMapper roleMapper;
     private final WfJson wfJson;
     private final WfMessageService messageService;
+    private final FieldPolicyService fieldPolicyService;
+    private final FormSchemaValidator formSchemaValidator;
+    private final com.example.permission.modules.workflow.engine.ProcessGraphParser graphParser;
 
     public List<WfDefinition> startable() {
         LoginUser login = requireLogin();
@@ -85,7 +88,28 @@ public class WfQueryService {
         definition.setAdvancedConfig(null);
         definition.setManagerConfig(null);
         definition.setStartScopeConfig(null);
+        definition.setCurrentVersionId(version.getId());
         return definition;
+    }
+
+    public com.example.permission.modules.workflow.vo.WfStartFormVO startFormView(Long definitionId) {
+        WfDefinition definition = startForm(definitionId);
+        WfDefinitionVersion version = versionMapper.selectById(definition.getCurrentVersionId());
+        com.example.permission.modules.workflow.vo.WfStartFormVO vo = new com.example.permission.modules.workflow.vo.WfStartFormVO();
+        vo.setId(definition.getId());
+        vo.setProcessName(definition.getProcessName());
+        vo.setProcessKey(definition.getProcessKey());
+        vo.setBusinessType(definition.getBusinessType());
+        vo.setFormType(definition.getFormType());
+        vo.setDefinitionVersionId(version.getId());
+        vo.setFormSchema(wfJson.readValue(version.getFormSnapshot()));
+        vo.setDraftConfig(version.getFormSnapshot());
+        com.example.permission.modules.workflow.engine.ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+        vo.setFieldAccess(fieldPolicyService.accessOf(graph, graph.getStart().getId(), true, false, false));
+        if (vo.getFieldAccess() == null || vo.getFieldAccess().isEmpty()) {
+            vo.setFieldAccess(formSchemaValidator.startAccess(version.getFormSnapshot()));
+        }
+        return vo;
     }
 
     public PageResult<WfTask> todo(WfPageQuery query) {
@@ -188,25 +212,55 @@ public class WfQueryService {
             throw new ServiceException(403, "无权查看该流程");
         }
         WfDefinitionVersion version = versionMapper.selectById(instance.getDefinitionVersionId());
-        WfDetailVO vo = new WfDetailVO();
-        vo.setInstance(instance);
-        vo.setFormData(wfJson.readMap(instance.getFormData()));
-        vo.setFormSchema(version == null ? null : wfJson.readValue(version.getFormSnapshot()));
-        vo.setProcessConfig(version == null ? null : wfJson.readValue(version.getProcessConfig()));
-        vo.setTasks(taskMapper.selectList(new LambdaQueryWrapper<WfTask>()
-                .eq(WfTask::getInstanceId, instanceId)
-                .orderByAsc(WfTask::getId)));
-        vo.setHistories(historyMapper.selectList(new LambdaQueryWrapper<WfTaskHistory>()
-                .eq(WfTaskHistory::getInstanceId, instanceId)
-                .orderByAsc(WfTaskHistory::getId)));
-        vo.setCcList(ccMapper.selectList(new LambdaQueryWrapper<WfCc>()
-                .eq(WfCc::getInstanceId, instanceId)
-                .orderByAsc(WfCc::getId)));
+        boolean admin = login.getPermissions() != null && (login.getPermissions().contains(Constants.ALL_PERMISSION)
+                || login.getPermissions().contains("workflow:instance:query"));
         WfTask myTask = taskMapper.selectOne(new LambdaQueryWrapper<WfTask>()
                 .eq(WfTask::getInstanceId, instanceId)
                 .eq(WfTask::getAssigneeId, login.getUserId())
                 .eq(WfTask::getStatus, WfConstants.TASK_PENDING)
                 .last("LIMIT 1"));
+        boolean starter = login.getUserId().equals(instance.getStarterId());
+        Long ccCount = ccMapper.selectCount(new LambdaQueryWrapper<WfCc>()
+                .eq(WfCc::getInstanceId, instanceId)
+                .eq(WfCc::getCcUserId, login.getUserId()));
+        boolean ccOnly = !admin && !starter && myTask == null && ccCount != null && ccCount > 0
+                && taskMapper.selectCount(new LambdaQueryWrapper<WfTask>()
+                .eq(WfTask::getInstanceId, instanceId)
+                .and(w -> w.eq(WfTask::getAssigneeId, login.getUserId()).or().eq(WfTask::getOperatorId, login.getUserId()))) == 0;
+        java.util.Map<String, String> access = new java.util.LinkedHashMap<String, String>();
+        if (version != null) {
+            com.example.permission.modules.workflow.engine.ProcessGraph graph = graphParser.parse(version.getProcessConfig());
+            String nodeId = myTask != null ? myTask.getNodeId() : (starter ? graph.getStart().getId() : instance.getCurrentNodeId());
+            access = fieldPolicyService.accessOf(graph, nodeId, starter, ccOnly, admin);
+        }
+        java.util.Map<String, Object> rawForm = wfJson.readMap(instance.getFormData());
+        java.util.Map<String, Object> projected = fieldPolicyService.project(rawForm,
+                version == null ? null : version.getFormSnapshot(), access, admin);
+        instance.setFormData(null);
+        instance.setExtData(null);
+        WfDetailVO vo = new WfDetailVO();
+        vo.setInstance(instance);
+        vo.setFormData(projected);
+        vo.setFormSchema(version == null ? null : wfJson.readValue(version.getFormSnapshot()));
+        vo.setProcessConfig(admin ? (version == null ? null : wfJson.readValue(version.getProcessConfig())) : null);
+        vo.setFieldAccess(access);
+        vo.setFormRevision(instance.getFormRevision());
+        vo.setDefinitionVersionId(instance.getDefinitionVersionId());
+        vo.setTasks(taskMapper.selectList(new LambdaQueryWrapper<WfTask>()
+                .eq(WfTask::getInstanceId, instanceId)
+                .orderByAsc(WfTask::getId)));
+        java.util.List<WfTaskHistory> histories = historyMapper.selectList(new LambdaQueryWrapper<WfTaskHistory>()
+                .eq(WfTaskHistory::getInstanceId, instanceId)
+                .orderByAsc(WfTaskHistory::getId));
+        if (!admin) {
+            for (WfTaskHistory history : histories) {
+                history.setFormSnapshot(null);
+            }
+        }
+        vo.setHistories(histories);
+        vo.setCcList(ccMapper.selectList(new LambdaQueryWrapper<WfCc>()
+                .eq(WfCc::getInstanceId, instanceId)
+                .orderByAsc(WfCc::getId)));
         vo.setMyTaskId(myTask == null ? null : myTask.getId());
         vo.setCanApprove(myTask != null && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RUNNING);
         Long handled = taskMapper.selectCount(new LambdaQueryWrapper<WfTask>()
@@ -215,6 +269,17 @@ public class WfQueryService {
         vo.setCanWithdraw(login.getUserId().equals(instance.getStarterId())
                 && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RUNNING
                 && (handled == null || handled == 0));
+        vo.setCanReturn(vo.isCanApprove());
+        vo.setCanTransfer(vo.isCanApprove());
+        vo.setCanAddSign(vo.isCanApprove());
+        vo.setCanUrge(starter && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RUNNING);
+        vo.setCanResubmit(starter && instance.getStatus() != null && instance.getStatus() == WfConstants.INST_RETURNED);
+        java.util.List<java.util.Map<String, Object>> targets = new java.util.ArrayList<java.util.Map<String, Object>>();
+        java.util.Map<String, Object> startTarget = new java.util.LinkedHashMap<String, Object>();
+        startTarget.put("id", "start");
+        startTarget.put("name", "发起人");
+        targets.add(startTarget);
+        vo.setReturnTargets(targets);
         return vo;
     }
 

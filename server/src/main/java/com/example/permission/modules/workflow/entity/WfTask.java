@@ -29,6 +29,7 @@ public class WfTask {
     private Long sourceRoleId;
     private Long parentTaskId;
     private Long delegateId;
+    private Long signGroupId;
     private Integer slotNo;
     private Integer assignmentNo;
     private Integer sequenceNo;
@@ -41,6 +42,8 @@ public class WfTask {
     private LocalDateTime readTime;
     private LocalDateTime handleTime;
     private LocalDateTime dueTime;
+    private LocalDateTime remindBeforeTime;
+    private Integer remindStage;
     private Long duration;
     private Integer urgeCount;
     private LocalDateTime lastUrgeTime;

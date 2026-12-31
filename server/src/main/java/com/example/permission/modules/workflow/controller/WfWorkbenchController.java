@@ -39,6 +39,7 @@ public class WfWorkbenchController {
     private final WfQueryService queryService;
     private final WfEngineService engineService;
     private final WfMessageService messageService;
+    private final com.example.permission.modules.workflow.service.WfDelegationService delegationService;
 
     @GetMapping("/summary")
     public R<WfSummaryVO> summary() {
@@ -53,8 +54,8 @@ public class WfWorkbenchController {
 
     @GetMapping("/definitions/{id}/start-form")
     @PreAuthorize("@ss.hasPermi('workflow:instance:start')")
-    public R<WfDefinition> startForm(@PathVariable Long id) {
-        return R.ok(queryService.startForm(id));
+    public R<com.example.permission.modules.workflow.vo.WfStartFormVO> startForm(@PathVariable Long id) {
+        return R.ok(queryService.startFormView(id));
     }
 
     @PostMapping("/instances")
@@ -105,6 +106,65 @@ public class WfWorkbenchController {
     public R<Void> withdraw(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
         engineService.withdraw(id, dto);
         return R.ok();
+    }
+
+    @PostMapping("/instances/{id}/resubmit")
+    @PreAuthorize("@ss.hasPermi('workflow:instance:resubmit')")
+    public R<Void> resubmit(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfResubmitDTO dto) {
+        engineService.resubmit(id, dto == null ? new com.example.permission.modules.workflow.dto.WfResubmitDTO() : dto);
+        return R.ok();
+    }
+
+    @PostMapping("/instances/{id}/urge")
+    @PreAuthorize("@ss.hasPermi('workflow:instance:urge')")
+    public R<Void> urge(@PathVariable Long id, @RequestBody(required = false) WfActionDTO dto) {
+        engineService.urge(id, dto);
+        return R.ok();
+    }
+
+    @PostMapping("/tasks/{id}/return")
+    @PreAuthorize("@ss.hasPermi('workflow:task:return')")
+    public R<Void> returnTask(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        engineService.returnTask(id, dto);
+        return R.ok();
+    }
+
+    @PostMapping("/tasks/{id}/transfer")
+    @PreAuthorize("@ss.hasPermi('workflow:task:transfer')")
+    public R<Void> transfer(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        engineService.transfer(id, dto);
+        return R.ok();
+    }
+
+    @PostMapping("/tasks/{id}/add-sign")
+    @PreAuthorize("@ss.hasPermi('workflow:task:addSign')")
+    public R<Void> addSign(@PathVariable Long id, @RequestBody com.example.permission.modules.workflow.dto.WfCollabDTO dto) {
+        engineService.addSign(id, dto);
+        return R.ok();
+    }
+
+    @GetMapping("/delegations")
+    @PreAuthorize("@ss.hasPermi('workflow:delegation:manage')")
+    public R<java.util.List<com.example.permission.modules.workflow.entity.WfDelegation>> delegations() {
+        return R.ok(delegationService.mine());
+    }
+
+    @PostMapping("/delegations")
+    @PreAuthorize("@ss.hasPermi('workflow:delegation:manage')")
+    public R<Long> addDelegation(@Validated @RequestBody com.example.permission.modules.workflow.dto.WfDelegationDTO dto) {
+        return R.ok(delegationService.create(dto));
+    }
+
+    @PostMapping("/delegations/{id}/revoke")
+    @PreAuthorize("@ss.hasPermi('workflow:delegation:manage')")
+    public R<Void> revokeDelegation(@PathVariable Long id) {
+        delegationService.revoke(id);
+        return R.ok();
+    }
+
+    @GetMapping("/options/users")
+    public R<List<WfOptionVO>> users() {
+        return R.ok(queryService.userOptions());
     }
 
     @GetMapping("/cc/mine")

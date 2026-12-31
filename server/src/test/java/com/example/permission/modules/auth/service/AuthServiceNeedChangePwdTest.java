@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AuthServiceNeedChangePwdTest {
 
     private final AuthService authService = new AuthService(
-            null, null, null, null, null, null, null, null, null, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null);
 
     @Test
     void shouldRequirePasswordChangeForMarkedUser() {

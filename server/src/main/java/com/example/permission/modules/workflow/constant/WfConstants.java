@@ -63,6 +63,15 @@ public final class WfConstants {
 
     public static final int ASSIGNEE_USER = 1;
     public static final int ASSIGNEE_ROLE = 2;
+    public static final int ASSIGNEE_DEPT = 3;
+
+    public static final int TASK_TYPE_APPROVE = 1;
+    public static final int TASK_TYPE_SIGN = 2;
+
+    public static final int MSG_URGE = 6;
+    public static final int MSG_TIMEOUT = 7;
+    public static final int MSG_RETURNED = 4;
+    public static final int MSG_TRANSFER = 9;
 
     public static final int EVENT_PENDING = 0;
     public static final int EVENT_RUNNING = 1;

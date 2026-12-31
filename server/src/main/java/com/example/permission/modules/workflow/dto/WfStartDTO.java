@@ -13,4 +13,5 @@ public class WfStartDTO {
     private String requestId;
     private Integer priority;
     private Map<String, Object> formData;
+    private Long definitionVersionId;
 }

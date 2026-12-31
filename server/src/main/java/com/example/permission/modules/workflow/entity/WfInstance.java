@@ -26,6 +26,7 @@ public class WfInstance {
     private String businessId;
     private String businessNo;
     private String formData;
+    private Integer formRevision;
     private Long starterId;
     private String starterName;
     private Long starterDeptId;

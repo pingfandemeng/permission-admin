@@ -65,11 +65,21 @@ public class ProcessGraphParser {
         }
         for (ProcessNode node : graph.getNodes().values()) {
             if ("approve".equals(node.getType())) {
-                if (node.getAssigneeIds() == null || node.getAssigneeIds().isEmpty()) {
+                String type = node.getAssigneeType() == null ? "user" : node.getAssigneeType();
+                boolean needIds = "user".equals(type) || "role".equals(type);
+                if (needIds && (node.getAssigneeIds() == null || node.getAssigneeIds().isEmpty())) {
                     throw new ServiceException("审批节点「" + node.getName() + "」未配置审批人");
                 }
-                if (!"user".equals(node.getAssigneeType()) && !"role".equals(node.getAssigneeType())) {
-                    throw new ServiceException("审批节点「" + node.getName() + "」仅支持指定用户或角色");
+                if (!"user".equals(type) && !"role".equals(type) && !"deptLeader".equals(type)
+                        && !"parentLeader".equals(type) && !"nLevelLeader".equals(type)
+                        && !"specifiedDeptLeader".equals(type) && !"deptPost".equals(type)) {
+                    throw new ServiceException("审批节点「" + node.getName() + "」审批人类型不支持");
+                }
+                if (("specifiedDeptLeader".equals(type) || "deptPost".equals(type)) && node.getDeptId() == null) {
+                    throw new ServiceException("审批节点「" + node.getName() + "」未指定部门");
+                }
+                if ("deptPost".equals(type) && node.getPostId() == null) {
+                    throw new ServiceException("审批节点「" + node.getName() + "」未指定岗位");
                 }
                 requireNext(graph, node.getNext(), node.getName());
             } else if ("condition".equals(node.getType())) {

@@ -136,8 +136,13 @@ public class RoleApplyService {
         if (exists != null && Integer.valueOf(WfConstants.GRANT_ACTIVE).equals(exists.getStatus())) {
             return;
         }
+        int grantType = toInt(form.get("grantType"), 1);
+        LocalDateTime expireTime = grantType == 2 ? parseTime(form.get("expireTime")) : null;
+        if (grantType == 2 && (expireTime == null || !expireTime.isAfter(LocalDateTime.now()))) {
+            throw new ServiceException("临时授权已过期，不能再生效");
+        }
         boolean alreadyOwned = supportMapper.countUserRole(user.getId(), role.getId()) > 0;
-        if (!alreadyOwned) {
+        if (grantType == 1 && !alreadyOwned) {
             supportMapper.insertUserRole(user.getId(), role.getId());
         }
         LocalDateTime now = LocalDateTime.now();
@@ -147,11 +152,11 @@ public class RoleApplyService {
         grant.setUserName(displayName(user));
         grant.setRoleId(role.getId());
         grant.setRoleName(role.getRoleName());
-        grant.setGrantType(toInt(form.get("grantType"), 1));
+        grant.setGrantType(grantType);
         grant.setGrantReason(String.valueOf(form.get("reason")));
         grant.setAlreadyOwned(alreadyOwned ? 1 : 0);
         grant.setStartTime(now);
-        grant.setExpireTime(grant.getGrantType() != null && grant.getGrantType() == 2 ? parseTime(form.get("expireTime")) : null);
+        grant.setExpireTime(expireTime);
         grant.setGrantTime(now);
         grant.setStatus(WfConstants.GRANT_ACTIVE);
         grant.setLockVersion(0);
@@ -176,35 +181,63 @@ public class RoleApplyService {
                 .eq(WfRoleGrant::getGrantType, 2)
                 .le(WfRoleGrant::getExpireTime, LocalDateTime.now()));
         for (WfRoleGrant grant : grants) {
-            grant.setStatus(WfConstants.GRANT_EXPIRED);
-            grant.setRevokeTime(LocalDateTime.now());
-            grant.setRevokeReason("临时授权到期");
-            grantMapper.updateById(grant);
-            if (grant.getAlreadyOwned() != null && grant.getAlreadyOwned() == 1) {
-                continue;
-            }
-            Long other = grantMapper.selectCount(new LambdaQueryWrapper<WfRoleGrant>()
+            expireGrant(grant, "临时授权到期", null);
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void revoke(Long grantId, String reason, Long operatorId) {
+        WfRoleGrant grant = grantMapper.selectById(grantId);
+        if (grant == null) {
+            throw new ServiceException("授权记录不存在");
+        }
+        if (!Integer.valueOf(WfConstants.GRANT_ACTIVE).equals(grant.getStatus())) {
+            throw new ServiceException("当前授权状态不能回收");
+        }
+        expireGrant(grant, StringUtils.hasText(reason) ? reason : "管理员提前回收", operatorId);
+    }
+
+    public com.example.permission.common.core.PageResult<WfRoleGrant> page(
+            com.example.permission.modules.workflow.dto.WfPageQuery query) {
+        LambdaQueryWrapper<WfRoleGrant> wrapper = new LambdaQueryWrapper<WfRoleGrant>();
+        if (query.getStatus() != null) {
+            wrapper.eq(WfRoleGrant::getStatus, query.getStatus());
+        }
+        if (org.springframework.util.StringUtils.hasText(query.getKeyword())) {
+            wrapper.and(w -> w.like(WfRoleGrant::getUserName, query.getKeyword().trim())
+                    .or().like(WfRoleGrant::getRoleName, query.getKeyword().trim()));
+        }
+        wrapper.orderByDesc(WfRoleGrant::getId);
+        return com.example.permission.common.core.PageResult.of(
+                grantMapper.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<WfRoleGrant>(
+                        query.getPageNum(), query.getPageSize()), wrapper));
+    }
+
+    private void expireGrant(WfRoleGrant grant, String reason, Long operatorId) {
+        grant.setStatus(operatorId == null ? WfConstants.GRANT_EXPIRED : WfConstants.GRANT_REVOKED);
+        grant.setRevokeTime(LocalDateTime.now());
+        grant.setRevokeReason(reason);
+        grant.setRevokeUserId(operatorId);
+        grantMapper.updateById(grant);
+        // 临时授权不再写入永久关联；仅清理历史残留且没有永久来源的记录
+        if (grant.getGrantType() != null && grant.getGrantType() == 2
+                && (grant.getAlreadyOwned() == null || grant.getAlreadyOwned() == 0)) {
+            Long permanent = grantMapper.selectCount(new LambdaQueryWrapper<WfRoleGrant>()
                     .eq(WfRoleGrant::getUserId, grant.getUserId())
                     .eq(WfRoleGrant::getRoleId, grant.getRoleId())
-                    .eq(WfRoleGrant::getStatus, WfConstants.GRANT_ACTIVE)
-                    .ne(WfRoleGrant::getId, grant.getId()));
-            if (other != null && other > 0) {
-                continue;
+                    .eq(WfRoleGrant::getGrantType, 1)
+                    .eq(WfRoleGrant::getStatus, WfConstants.GRANT_ACTIVE));
+            if (permanent == null || permanent == 0) {
+                supportMapper.deleteUserRole(grant.getUserId(), grant.getRoleId());
             }
-            java.time.LocalDateTime boundAt = supportMapper.selectUserRoleCreateTime(grant.getUserId(), grant.getRoleId());
-            if (boundAt != null && grant.getGrantTime() != null && boundAt.isAfter(grant.getGrantTime())) {
-                // 授权之后角色关联被重新写入，视为另有授权来源，到期不回收
-                continue;
-            }
-            supportMapper.deleteUserRole(grant.getUserId(), grant.getRoleId());
-            final Long userId = grant.getUserId();
-            TxAfterCommit.run(new Runnable() {
-                @Override
-                public void run() {
-                    tokenService.kickOutUser(userId);
-                }
-            });
         }
+        final Long userId = grant.getUserId();
+        TxAfterCommit.run(new Runnable() {
+            @Override
+            public void run() {
+                tokenService.kickOutUser(userId);
+            }
+        });
     }
 
     private String displayName(SysUser user) {
